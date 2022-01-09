@@ -24,7 +24,7 @@
 		compatible = "operating-points-v2";
 		opp-shared;
 		opp-300000000 {
-			opp-hz = /bits/ 64 <30000000>;
+			opp-hz = /bits/ 64 <300000000>;
 			opp-microvolt = <950000>;
 		};
 
