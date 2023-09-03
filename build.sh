@@ -694,6 +694,9 @@ function build {
 					mkimage -A arm -O linux -T kernel -C none -a 80008000 -e 80008000 -n "Linux Kernel $kernver$gitbranch" -d arch/arm/boot/zImage ./uImage_nodt
 				fi
 			fi
+		else
+			echo "build failed"
+			exit 1
 		fi
 	else
 		echo "No Configfile found, Please Configure Kernel"
