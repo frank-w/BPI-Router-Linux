@@ -762,7 +762,10 @@ static int as21xxx_probe(struct phy_device *phydev)
 
 static int as21xxx_config_init(struct phy_device *phydev)
 {
-	return aeon_dpc_ra_enable(phydev);
+	if (phydev->interface == PHY_INTERFACE_MODE_USXGMII)
+		return aeon_dpc_ra_enable(phydev);
+
+	return 0;
 }
 
 static int as21xxx_setup_master_slave(struct phy_device *phydev)
