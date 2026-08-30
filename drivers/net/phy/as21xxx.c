@@ -919,6 +919,21 @@ static int as21xxx_read_link(struct phy_device *phydev, int *bmcr)
 
 	phydev->link = FIELD_GET(AS21XXX_AN_STATES1_ARB_MASK, status) ==
 			 AS21XXX_AN_STATE_LINK_GOOD;
+
+	/* The AN arbiter state is not latched: a link drop shorter than
+	 * the polling interval leaves no trace in it, and frames lost
+	 * during such an event disappear without any observable state
+	 * change.  The AN status link bit (7.1.2) is latched low, so a
+	 * single read per poll reports any drop since the previous poll;
+	 * require both, making momentary drops surface as one link-down
+	 * poll cycle.
+	 */
+	status = phy_read_mmd(phydev, MDIO_MMD_AN, MDIO_STAT1);
+	if (status < 0)
+		return status;
+	if (!(status & MDIO_STAT1_LSTATUS))
+		phydev->link = 0;
+
 	phydev->autoneg_complete = phydev->link;
 
 	return 0;
