@@ -1026,6 +1026,22 @@ static int as21xxx_read_status(struct phy_device *phydev)
 	}
 
 	if (phydev->autoneg == AUTONEG_ENABLE && phydev->autoneg_complete) {
+		int adv = phy_read_mmd(phydev, MDIO_MMD_AN, MDIO_AN_ADVERTISE);
+
+		if (adv < 0)
+			return adv;
+		/* The firmware owns the base-page pause bits: report the
+		 * advertisement actually on the wire, so the pause
+		 * resolution below reflects reality rather than a
+		 * configuration the firmware may have overwritten.
+		 */
+		linkmode_mod_bit(ETHTOOL_LINK_MODE_Pause_BIT,
+				 phydev->advertising,
+				 adv & ADVERTISE_PAUSE_CAP);
+		linkmode_mod_bit(ETHTOOL_LINK_MODE_Asym_Pause_BIT,
+				 phydev->advertising,
+				 adv & ADVERTISE_PAUSE_ASYM);
+
 		phy_resolve_aneg_linkmode(phydev);
 	} else if (phydev->autoneg == AUTONEG_DISABLE) {
 		ret = genphy_read_status_fixed(phydev);
