@@ -7,9 +7,11 @@
 
 #include <linux/bitfield.h>
 #include <linux/firmware.h>
+#include <linux/kstrtox.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/phy.h>
+#include <linux/sysfs.h>
 
 #define VEND1_GLB_REG_CPU_RESET_ADDR_LO_BASEADDR 0x3
 #define VEND1_GLB_REG_CPU_RESET_ADDR_HI_BASEADDR 0x4
@@ -605,6 +607,63 @@ static int aeon_dpc_ra_enable(struct phy_device *phydev)
 				 sizeof(data), NULL);
 }
 
+/* Deployment knob for pinning the 10GBASE-T timing-master role from
+ * udev (ATTR{force_master}="1" on the mdio_bus add/bind event), without
+ * a helper process. Writing 1 latches MASTER_SLAVE_CFG_MASTER_FORCE in
+ * phydev->master_slave_set, which config_aneg() re-applies to the
+ * manual configuration bits (7.32) ahead of every autonegotiation,
+ * including after a firmware reload. Writing 0 stops asserting the
+ * role (existing manual 7.32 state is left untouched until the next
+ * firmware reload).
+ */
+static ssize_t force_master_show(struct device *dev,
+				 struct device_attribute *attr, char *buf)
+{
+	struct phy_device *phydev = to_phy_device(dev);
+
+	return sysfs_emit(buf, "%d\n",
+			  phydev->master_slave_set ==
+				MASTER_SLAVE_CFG_MASTER_FORCE);
+}
+
+static ssize_t force_master_store(struct device *dev,
+				  struct device_attribute *attr,
+				  const char *buf, size_t count)
+{
+	struct phy_device *phydev = to_phy_device(dev);
+	bool en;
+	int ret;
+
+	ret = kstrtobool(buf, &en);
+	if (ret)
+		return ret;
+
+	mutex_lock(&phydev->lock);
+	phydev->master_slave_set = en ? MASTER_SLAVE_CFG_MASTER_FORCE :
+					MASTER_SLAVE_CFG_UNKNOWN;
+	mutex_unlock(&phydev->lock);
+
+	/* Apply immediately on a running PHY; otherwise config_aneg
+	 * picks the setting up ahead of the first autonegotiation when
+	 * the interface comes up.  Called without phydev->lock held:
+	 * phy_start_aneg() takes it itself.
+	 */
+	if (phy_is_started(phydev))
+		phy_start_aneg(phydev);
+
+	return count;
+}
+static DEVICE_ATTR_RW(force_master);
+
+static struct attribute *as21xxx_phy_attrs[] = {
+	&dev_attr_force_master.attr,
+	NULL
+};
+
+static const struct attribute_group as21xxx_phy_group = {
+	.attrs = as21xxx_phy_attrs,
+};
+
 static int as21xxx_probe(struct phy_device *phydev)
 {
 	struct as21xxx_priv *priv;
@@ -672,8 +731,12 @@ static int as21xxx_probe(struct phy_device *phydev)
 		return ret;
 
 	/* Enable PTP clk if not already Enabled */
-	return phy_set_bits_mmd(phydev, MDIO_MMD_VEND1, VEND1_PTP_CLK,
-				VEND1_PTP_CLK_EN);
+	ret = phy_set_bits_mmd(phydev, MDIO_MMD_VEND1, VEND1_PTP_CLK,
+			       VEND1_PTP_CLK_EN);
+	if (ret)
+		return ret;
+
+	return devm_device_add_group(&phydev->mdio.dev, &as21xxx_phy_group);
 }
 
 static int as21xxx_config_init(struct phy_device *phydev)
