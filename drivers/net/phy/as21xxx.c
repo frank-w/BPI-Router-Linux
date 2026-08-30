@@ -629,6 +629,18 @@ static int as21xxx_probe(struct phy_device *phydev)
 	 */
 	phydev->c45_ids.devices_in_package &= ~BIT(0);
 
+	/* master_slave_get keeps its allocation default of
+	 * MASTER_SLAVE_CFG_UNSUPPORTED until the first read_status()
+	 * poll, which only happens once the PHY is started, and
+	 * ethnl_update_linkmodes() refuses to configure the role while
+	 * UNSUPPORTED is reported.  Report UNKNOWN from probe so the
+	 * role can be set at any point after it, including before the
+	 * first interface up -- ahead of the first autonegotiation,
+	 * which is where pinning it matters most.
+	 */
+	phydev->master_slave_get = MASTER_SLAVE_CFG_UNKNOWN;
+	phydev->master_slave_state = MASTER_SLAVE_STATE_UNKNOWN;
+
 	ret = aeon_ipc_sync_parity(phydev, priv);
 	if (ret == -ETIMEDOUT) {
 		phydev_warn(phydev,
@@ -667,6 +679,80 @@ static int as21xxx_probe(struct phy_device *phydev)
 static int as21xxx_config_init(struct phy_device *phydev)
 {
 	return aeon_dpc_ra_enable(phydev);
+}
+
+static int as21xxx_setup_master_slave(struct phy_device *phydev)
+{
+	u16 ctl = 0;
+
+	switch (phydev->master_slave_set) {
+	case MASTER_SLAVE_CFG_MASTER_FORCE:
+		ctl |= MDIO_AN_10GBT_CTRL_MS_VALUE;
+		fallthrough;
+	case MASTER_SLAVE_CFG_SLAVE_FORCE:
+		ctl |= MDIO_AN_10GBT_CTRL_MS_ENABLE;
+		break;
+	case MASTER_SLAVE_CFG_MASTER_PREFERRED:
+	case MASTER_SLAVE_CFG_SLAVE_PREFERRED:
+		/* Only forcing has been established to take effect on
+		 * this firmware, see as21xxx_apply_master_slave().
+		 */
+		return -EOPNOTSUPP;
+	case MASTER_SLAVE_CFG_UNKNOWN:
+	case MASTER_SLAVE_CFG_UNSUPPORTED:
+		/* Leave any existing manual configuration untouched */
+		return 0;
+	default:
+		phydev_warn(phydev, "Unsupported Master/Slave mode\n");
+		return -EOPNOTSUPP;
+	}
+
+	return phy_modify_mmd_changed(phydev, MDIO_MMD_AN, MDIO_AN_10GBT_CTRL,
+				      MDIO_AN_10GBT_CTRL_MS_ENABLE |
+				      MDIO_AN_10GBT_CTRL_MS_VALUE, ctl);
+}
+
+/* Apply the manual 10GBASE-T master/slave configuration as the LAST
+ * register write of config_aneg, ahead of the autonegotiation restart
+ * through the register (7.0.9).  The firmware owns MDIO_AN_10GBT_CTRL:
+ * when it renegotiates on its own it starts from firmware-internal
+ * configuration and then mirrors the *outcome* back into the register
+ * (enable + resolved role).  Only bits that are latched when the
+ * firmware begins autonegotiation are honored, and a register-level
+ * restart re-latches them.
+ *
+ * Returns 1 when autonegotiation has to be restarted, 0 when not, or a
+ * negative error.
+ */
+static int as21xxx_apply_master_slave(struct phy_device *phydev)
+{
+	bool want_master;
+	int ret;
+
+	ret = as21xxx_setup_master_slave(phydev);
+	if (ret)
+		return ret;
+
+	/* Self-correct a live link that negotiated its role before the
+	 * manual bits were latched: bits already set (no change above),
+	 * but the resolved role contradicts a forced one.  Skip when
+	 * the link is down (the latched bits cover the next AN anyway)
+	 * and on a config fault (restarting cannot resolve both ends
+	 * forcing the same role).
+	 */
+	if (!phydev->link ||
+	    (phydev->master_slave_set != MASTER_SLAVE_CFG_MASTER_FORCE &&
+	     phydev->master_slave_set != MASTER_SLAVE_CFG_SLAVE_FORCE))
+		return 0;
+
+	want_master = phydev->master_slave_set == MASTER_SLAVE_CFG_MASTER_FORCE;
+
+	ret = phy_read_mmd(phydev, MDIO_MMD_AN, MDIO_AN_10GBT_STAT);
+	if (ret < 0)
+		return ret;
+
+	return !(ret & MDIO_AN_10GBT_STAT_MS_FAULT) &&
+	       !!(ret & MDIO_AN_10GBT_STAT_MS_RES) != want_master;
 }
 
 static int as21xxx_config_aneg(struct phy_device *phydev)
@@ -711,6 +797,15 @@ static int as21xxx_config_aneg(struct phy_device *phydev)
 				     ADVERTISE_1000FULL | ADVERTISE_1000HALF |
 				     CTL1000_ENABLE_MASTER | CTL1000_AS_MASTER |
 				     CTL1000_PREFER_MASTER, ctl);
+	if (ret < 0)
+		return ret;
+	if (ret > 0)
+		changed = true;
+
+	/* The 10GBASE-T role has to be the last thing written before the
+	 * restart, see as21xxx_apply_master_slave().
+	 */
+	ret = as21xxx_apply_master_slave(phydev);
 	if (ret < 0)
 		return ret;
 	if (ret > 0)
@@ -781,6 +876,38 @@ static int as21xxx_read_c22_lpa(struct phy_device *phydev)
 	return 0;
 }
 
+static int as21xxx_read_master_slave(struct phy_device *phydev)
+{
+	int ctl, stat;
+
+	phydev->master_slave_get = MASTER_SLAVE_CFG_UNKNOWN;
+	phydev->master_slave_state = MASTER_SLAVE_STATE_UNKNOWN;
+
+	ctl = phy_read_mmd(phydev, MDIO_MMD_AN, MDIO_AN_10GBT_CTRL);
+	if (ctl < 0)
+		return ctl;
+
+	if (ctl & MDIO_AN_10GBT_CTRL_MS_ENABLE)
+		phydev->master_slave_get = (ctl & MDIO_AN_10GBT_CTRL_MS_VALUE) ?
+			MASTER_SLAVE_CFG_MASTER_FORCE :
+			MASTER_SLAVE_CFG_SLAVE_FORCE;
+
+	if (!phydev->link)
+		return 0;
+
+	stat = phy_read_mmd(phydev, MDIO_MMD_AN, MDIO_AN_10GBT_STAT);
+	if (stat < 0)
+		return stat;
+
+	if (stat & MDIO_AN_10GBT_STAT_MS_FAULT)
+		phydev->master_slave_state = MASTER_SLAVE_STATE_ERR;
+	else
+		phydev->master_slave_state = (stat & MDIO_AN_10GBT_STAT_MS_RES) ?
+			MASTER_SLAVE_STATE_MASTER : MASTER_SLAVE_STATE_SLAVE;
+
+	return 0;
+}
+
 static int as21xxx_read_status(struct phy_device *phydev)
 {
 	int bmcr, old_link = phydev->link;
@@ -790,6 +917,15 @@ static int as21xxx_read_status(struct phy_device *phydev)
 
 	ret = as21xxx_read_link(phydev, &bmcr);
 	if (ret)
+		return ret;
+
+	/* Refresh master/slave cfg/state on every poll, before the
+	 * early return below: the firmware rewrites MDIO_AN_10GBT_CTRL
+	 * on its own autonegotiation events, so a value cached at the
+	 * last link transition goes stale while the link is up.
+	 */
+	ret = as21xxx_read_master_slave(phydev);
+	if (ret < 0)
 		return ret;
 
 	/* why bother the PHY if nothing can have changed */
