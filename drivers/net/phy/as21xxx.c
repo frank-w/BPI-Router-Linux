@@ -6,7 +6,9 @@
  */
 
 #include <linux/bitfield.h>
+#include <linux/delay.h>
 #include <linux/firmware.h>
+#include <linux/jiffies.h>
 #include <linux/kstrtox.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -149,6 +151,8 @@
 #define AEON_MAX_LEDS			5
 #define AEON_IPC_DELAY			10000
 #define AEON_IPC_TIMEOUT		(AEON_IPC_DELAY * 100)
+#define AEON_ID_DELAY			10000
+#define AEON_ID_TIMEOUT			(AEON_ID_DELAY * 100)
 #define AEON_IPC_DATA_NUM_REGISTERS	8
 #define AEON_IPC_DATA_MAX		(AEON_IPC_DATA_NUM_REGISTERS * sizeof(u16))
 
@@ -414,7 +418,7 @@ static int aeon_ipc_send_cmd(struct phy_device *phydev,
 			     u16 cmd, u16 *ret_sts)
 {
 	bool curr_parity;
-	int ret;
+	int ret, sts;
 
 	/* The IPC sync by using a single parity bit.
 	 * Each CMD have alternately this bit set or clear
@@ -441,8 +445,12 @@ static int aeon_ipc_send_cmd(struct phy_device *phydev,
 		return 0;
 
 	ret = aeon_ipc_wait_cmd(phydev, curr_parity);
-	if (ret)
+	if (ret) {
+		sts = phy_read_mmd(phydev, MDIO_MMD_VEND1, VEND1_IPC_STS);
+		phydev_err(phydev, "IPC cmd %#06x not answered, status %#06x\n",
+			   cmd, sts < 0 ? 0xffff : sts);
 		return ret;
+	}
 
 	ret = phy_read_mmd(phydev, MDIO_MMD_VEND1, VEND1_IPC_STS);
 	if (ret < 0)
@@ -664,10 +672,47 @@ static const struct attribute_group as21xxx_phy_group = {
 	.attrs = as21xxx_phy_attrs,
 };
 
+static int as21xxx_ipc_init(struct phy_device *phydev,
+			    struct as21xxx_priv *priv)
+{
+	int ret;
+
+	ret = aeon_ipc_sync_parity(phydev, priv);
+	if (ret)
+		return ret;
+
+	return aeon_ipc_get_fw_version(phydev);
+}
+
+/* The firmware answered the IPC when match_phy_device() loaded it, but
+ * it can stop answering by the time probe() talks to it.  A probe
+ * failure is final: phy_probe() re-asserts the reset line, so the
+ * matcher cannot read a PHY ID any more and nothing can bind to the
+ * device again short of re-registering the MDIO bus.  Recover in
+ * place instead, with the sequence phylib and the matcher already run
+ * at boot: pulse the reset line and reload the firmware.
+ */
+static int as21xxx_ipc_recover(struct phy_device *phydev,
+			       struct as21xxx_priv *priv)
+{
+	int ret;
+
+	phydev_warn(phydev,
+		    "IPC not answering, resetting and reloading the firmware\n");
+
+	phy_device_reset(phydev, 1);
+	phy_device_reset(phydev, 0);
+
+	ret = aeon_firmware_load(phydev);
+	if (ret)
+		return ret;
+
+	return as21xxx_ipc_init(phydev, priv);
+}
+
 static int as21xxx_probe(struct phy_device *phydev)
 {
 	struct as21xxx_priv *priv;
-	u16 ret_sts;
 	int ret;
 
 	priv = devm_kzalloc(&phydev->mdio.dev,
@@ -700,33 +745,9 @@ static int as21xxx_probe(struct phy_device *phydev)
 	phydev->master_slave_get = MASTER_SLAVE_CFG_UNKNOWN;
 	phydev->master_slave_state = MASTER_SLAVE_STATE_UNKNOWN;
 
-	ret = aeon_ipc_sync_parity(phydev, priv);
-	if (ret == -ETIMEDOUT) {
-		phydev_warn(phydev,
-			    "Aeonsemi recovery: IPC unresponsive, resetting PHY\n");
-
-		phy_device_reset(phydev, 1);
-		phy_device_reset(phydev, 0);
-
-		ret = aeon_firmware_load(phydev);
-		if (ret)
-			return ret;
-
-		priv->parity_status = false;
-		ret = aeon_ipc_sync_parity(phydev, priv);
-		if (ret)
-			return ret;
-
-		/* Wait for the freshly loaded firmware to become ready. */
-		ret = aeon_ipc_noop(phydev, priv, &ret_sts);
-		if (!ret)
-			phydev_info(phydev,
-				    "Aeonsemi recovery: IPC reset and firmware reload succeeded\n");
-	}
+	ret = as21xxx_ipc_init(phydev, priv);
 	if (ret)
-		return ret;
-
-	ret = aeon_ipc_get_fw_version(phydev);
+		ret = as21xxx_ipc_recover(phydev, priv);
 	if (ret)
 		return ret;
 
@@ -1236,6 +1257,46 @@ static int as21xxx_get_features(struct phy_device *phydev)
 	return 0;
 }
 
+/* Phylib pulses the reset line right before matching, and the PHY does
+ * not answer MDIO until its internal initialisation has completed.
+ * The reset-deassert delay in the device tree is an estimate of that
+ * time, and a read that lands early returns the bus idle value or a
+ * value assembled from two half-reads on either side of the
+ * transition.  Wait for an ID that two consecutive reads agree on.
+ * Returns -ETIMEDOUT when the PHY never answers, with the last value
+ * read in *phy_id.
+ */
+static int as21xxx_match_wait_id(struct phy_device *phydev, u32 *phy_id)
+{
+	unsigned long timeout = jiffies + usecs_to_jiffies(AEON_ID_TIMEOUT);
+	u32 prev = 0, id;
+	int ret;
+
+	for (;;) {
+		phy_lock_mdio_bus(phydev);
+		ret = as21xxx_read_mmd(phydev, MDIO_MMD_PCS, MII_PHYSID1);
+		if (ret >= 0) {
+			id = ret << 16;
+			ret = as21xxx_read_mmd(phydev, MDIO_MMD_PCS,
+					       MII_PHYSID2);
+			id |= ret;
+		}
+		phy_unlock_mdio_bus(phydev);
+		if (ret < 0)
+			return ret;
+
+		*phy_id = id;
+		if (id == prev && id != 0 && id != 0xffffffff)
+			return 0;
+
+		if (time_after(jiffies, timeout))
+			return -ETIMEDOUT;
+
+		prev = id;
+		usleep_range(AEON_ID_DELAY, AEON_ID_DELAY * 2);
+	}
+}
+
 static int as21xxx_match_phy_device(struct phy_device *phydev,
 				    const struct phy_driver *phydrv)
 {
@@ -1292,24 +1353,22 @@ static int as21xxx_match_phy_device(struct phy_device *phydev,
 			    phydev->c45_ids.device_ids[MDIO_MMD_PCS]);
 	}
 
-	/* Read PHY ID to handle firmware loaded or HW reset */
-	phy_lock_mdio_bus(phydev);
-
-	ret = as21xxx_read_mmd(phydev, MDIO_MMD_PCS, MII_PHYSID1);
-	if (ret < 0) {
-		phy_unlock_mdio_bus(phydev);
-		return ret;
+	/* Read PHY ID to handle firmware loaded or HW reset.  The PHY is
+	 * known to be an AS21xxx, so an ID that never settles or settles
+	 * on a foreign value is a fault to report.  Do not abort the
+	 * search on it: each remaining entry gets another chance to read
+	 * the ID, and the values logged along the way say what the PHY
+	 * answered.
+	 */
+	ret = as21xxx_match_wait_id(phydev, &phy_id);
+	if (ret == -ETIMEDOUT ||
+	    (!ret && !phy_id_compare_vendor(phy_id, PHY_VENDOR_AEONSEMI))) {
+		phydev_err(phydev, "no usable PHY ID, last read %08x\n",
+			   phy_id);
+		return 0;
 	}
-	phy_id = ret << 16;
-
-	ret = as21xxx_read_mmd(phydev, MDIO_MMD_PCS, MII_PHYSID2);
-	if (ret < 0) {
-		phy_unlock_mdio_bus(phydev);
+	if (ret < 0)
 		return ret;
-	}
-	phy_id |= ret;
-
-	phy_unlock_mdio_bus(phydev);
 
 	/* With PHY ID not the generic AS21xxx one assume
 	 * the firmware just loaded
