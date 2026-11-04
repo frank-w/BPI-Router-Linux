@@ -877,7 +877,7 @@ static int as21xxx_config_aneg(struct phy_device *phydev)
 		return -EOPNOTSUPP;
 	}
 
-	ctl = linkmode_adv_to_mii_ctrl1000_t(phydev->advertising);
+	ctl |= linkmode_adv_to_mii_ctrl1000_t(phydev->advertising);
 
 	ret = phy_modify_mmd_changed(phydev, MDIO_MMD_AN,
 				     AS21XXX_MDIO_AN_C22 + MII_CTRL1000,
