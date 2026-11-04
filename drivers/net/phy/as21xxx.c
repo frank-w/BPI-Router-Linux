@@ -1256,31 +1256,6 @@ static int as21xxx_led_polarity_set(struct phy_device *phydev, int index,
 static int as21xxx_read_mmd(struct phy_device *phydev, int devad,
 			    u16 regnum);
 
-static int as21xxx_match_refresh_pcs_id(struct phy_device *phydev)
-{
-	u32 phy_id;
-	int ret;
-
-	phy_lock_mdio_bus(phydev);
-
-	ret = as21xxx_read_mmd(phydev, MDIO_MMD_PCS, MII_PHYSID1);
-	if (ret < 0)
-		goto out_unlock;
-	phy_id = ret << 16;
-
-	ret = as21xxx_read_mmd(phydev, MDIO_MMD_PCS, MII_PHYSID2);
-	if (ret < 0)
-		goto out_unlock;
-	phy_id |= ret;
-
-	phydev->c45_ids.device_ids[MDIO_MMD_PCS] = phy_id;
-
-	ret = 0;
-out_unlock:
-	phy_unlock_mdio_bus(phydev);
-	return ret;
-}
-
 static int as21xxx_get_features(struct phy_device *phydev)
 {
 	linkmode_copy(phydev->supported, phy_10gbit_features);
@@ -1338,6 +1313,30 @@ static int as21xxx_match_wait_id(struct phy_device *phydev, u32 *phy_id)
 		prev = id;
 		usleep_range(AEON_ID_DELAY, AEON_ID_DELAY * 2);
 	}
+}
+
+/* The cached ID comes from the bus scan, a single read pair that lands
+ * right after phylib released the reset.  Refresh it with the same wait
+ * the main ID read uses, so a PHY that was still initialising during the
+ * scan is not skipped on the strength of that one read.
+ */
+static int as21xxx_match_refresh_pcs_id(struct phy_device *phydev)
+{
+	u32 phy_id;
+	int ret;
+
+	ret = as21xxx_match_wait_id(phydev, &phy_id);
+	if (ret == -ETIMEDOUT) {
+		phydev_err(phydev, "no usable PHY ID at scan, last read %08x\n",
+			   phy_id);
+		return 0;
+	}
+	if (ret < 0)
+		return ret;
+
+	phydev->c45_ids.device_ids[MDIO_MMD_PCS] = phy_id;
+
+	return 0;
 }
 
 static int as21xxx_match_phy_device(struct phy_device *phydev,
