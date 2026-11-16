@@ -191,11 +191,38 @@ struct as21xxx_led_pattern_info {
 	u16 val;
 };
 
+#define AS21XXX_WD_SNAP_LEN		256
+#define AS21XXX_WD_RELOAD_MAX_S		1800
+
 struct as21xxx_priv {
 	bool parity_status;
 	/* Protect concurrent IPC access */
 	struct mutex ipc_lock;
+
+	/* Link watchdog state, under phydev->lock (see as21xxx_link_wd()) */
+	bool wd_down;
+	bool wd_acted;
+	unsigned long wd_down_since;
+	unsigned int wd_next;
+	unsigned int wd_reload_at;
+	unsigned int wd_step;
+	unsigned int wd_episodes;
+	unsigned int wd_restarts;
+	unsigned int wd_reloads;
+	unsigned int wd_ipc_failures;
+	char wd_at_drop[AS21XXX_WD_SNAP_LEN];
+	char wd_last[AS21XXX_WD_SNAP_LEN];
 };
+
+static unsigned int link_watchdog_restart_s = 120;
+module_param(link_watchdog_restart_s, uint, 0644);
+MODULE_PARM_DESC(link_watchdog_restart_s,
+		 "Seconds a link has to be down before the link watchdog acts (0: watchdog off)");
+
+static unsigned int link_watchdog_reload_s = 300;
+module_param(link_watchdog_reload_s, uint, 0644);
+MODULE_PARM_DESC(link_watchdog_reload_s,
+		 "Seconds a link has to be down before the watchdog reloads the firmware, doubled after each reload up to 1800 (0: never reload)");
 
 static struct as21xxx_led_pattern_info as21xxx_led_supported_pattern[] = {
 	{
@@ -663,8 +690,36 @@ static ssize_t force_master_store(struct device *dev,
 }
 static DEVICE_ATTR_RW(force_master);
 
+/* Read-only view of the link watchdog: what it did, and the registers it
+ * saw when the link dropped and at its last action.
+ */
+static ssize_t link_watchdog_show(struct device *dev,
+				  struct device_attribute *attr, char *buf)
+{
+	struct phy_device *phydev = to_phy_device(dev);
+	struct as21xxx_priv *priv = phydev->priv;
+	unsigned int down_s = 0;
+	ssize_t len;
+
+	mutex_lock(&phydev->lock);
+	if (priv->wd_down)
+		down_s = (jiffies - priv->wd_down_since) / HZ;
+	len = sysfs_emit(buf,
+			 "episodes %u restarts %u reloads %u ipc_failures %u down_s %u\n"
+			 "at_drop %s\nlast %s\n",
+			 priv->wd_episodes, priv->wd_restarts, priv->wd_reloads,
+			 priv->wd_ipc_failures, down_s,
+			 priv->wd_at_drop[0] ? priv->wd_at_drop : "-",
+			 priv->wd_last[0] ? priv->wd_last : "-");
+	mutex_unlock(&phydev->lock);
+
+	return len;
+}
+static DEVICE_ATTR_RO(link_watchdog);
+
 static struct attribute *as21xxx_phy_attrs[] = {
 	&dev_attr_force_master.attr,
+	&dev_attr_link_watchdog.attr,
 	NULL
 };
 
@@ -1038,6 +1093,8 @@ static int as21xxx_read_master_slave(struct phy_device *phydev)
 	return 0;
 }
 
+static void as21xxx_link_wd(struct phy_device *phydev);
+
 static int as21xxx_read_status(struct phy_device *phydev)
 {
 	int bmcr, old_link = phydev->link;
@@ -1047,6 +1104,8 @@ static int as21xxx_read_status(struct phy_device *phydev)
 	ret = as21xxx_read_link(phydev, &bmcr);
 	if (ret)
 		return ret;
+
+	as21xxx_link_wd(phydev);
 
 	/* Refresh master/slave cfg/state on every poll, before the
 	 * early return below: the firmware rewrites MDIO_AN_10GBT_CTRL
@@ -1312,6 +1371,183 @@ static int as21xxx_match_wait_id(struct phy_device *phydev, u32 *phy_id)
 
 		prev = id;
 		usleep_range(AEON_ID_DELAY, AEON_ID_DELAY * 2);
+	}
+}
+
+/* Registers the link watchdog records: PMA status, 10GBASE-T status and
+ * the SNR margin of the four pairs, PCS status, AN control and status,
+ * the 10GBASE-T role registers, the vendor AN arbiter state, the speed
+ * status and the IPC status.  1.1, 3.1, 3.33 and 7.1 hold latched bits
+ * that these reads clear; the link is down whenever this runs, and
+ * as21xxx_read_link() only needs the latched link bit to see drops of a
+ * link that is up.
+ */
+static const struct {
+	u8 devad;
+	u16 reg;
+} as21xxx_wd_regs[] = {
+	{ MDIO_MMD_PMAPMD, MDIO_STAT1 },
+	{ MDIO_MMD_PMAPMD, 129 },
+	{ MDIO_MMD_PMAPMD, MDIO_PMA_10GBT_SNR },
+	{ MDIO_MMD_PMAPMD, MDIO_PMA_10GBT_SNR + 1 },
+	{ MDIO_MMD_PMAPMD, MDIO_PMA_10GBT_SNR + 2 },
+	{ MDIO_MMD_PMAPMD, MDIO_PMA_10GBT_SNR + 3 },
+	{ MDIO_MMD_PCS, MDIO_STAT1 },
+	{ MDIO_MMD_PCS, MDIO_PCS_10GBRT_STAT1 },
+	{ MDIO_MMD_PCS, MDIO_PCS_10GBRT_STAT2 },
+	{ MDIO_MMD_AN, MDIO_CTRL1 },
+	{ MDIO_MMD_AN, MDIO_STAT1 },
+	{ MDIO_MMD_AN, MDIO_AN_10GBT_CTRL },
+	{ MDIO_MMD_AN, MDIO_AN_10GBT_STAT },
+	{ MDIO_MMD_AN, AS21XXX_AN_STATES1 },
+	{ MDIO_MMD_VEND1, VEND1_SPEED_STATUS },
+	{ MDIO_MMD_VEND1, VEND1_IPC_STS },
+};
+
+static void as21xxx_wd_snapshot(struct phy_device *phydev, char *buf)
+{
+	unsigned int i, len = 0;
+	int val;
+
+	for (i = 0; i < ARRAY_SIZE(as21xxx_wd_regs); i++) {
+		val = phy_read_mmd(phydev, as21xxx_wd_regs[i].devad,
+				   as21xxx_wd_regs[i].reg);
+		if (val < 0)
+			len += scnprintf(buf + len, AS21XXX_WD_SNAP_LEN - len,
+					 "%s%u.%#x=err%d", i ? " " : "",
+					 as21xxx_wd_regs[i].devad,
+					 as21xxx_wd_regs[i].reg, val);
+		else
+			len += scnprintf(buf + len, AS21XXX_WD_SNAP_LEN - len,
+					 "%s%u.%#x=%04x", i ? " " : "",
+					 as21xxx_wd_regs[i].devad,
+					 as21xxx_wd_regs[i].reg, val);
+	}
+}
+
+/* Reset the PHY and bring it back the way boot does: the reset pulse and
+ * the settled-ID wait of the matcher, the firmware load, the IPC set-up
+ * and the PTP clock of probe, then config_init() and config_aneg(), so
+ * the LED defaults, rate adaptation and the 10GBASE-T role are restored.
+ * Each AS21xxx has its own reset line, so no other PHY is touched.
+ */
+static int as21xxx_wd_reload(struct phy_device *phydev)
+{
+	struct as21xxx_priv *priv = phydev->priv;
+	u32 phy_id;
+	int ret;
+
+	phy_device_reset(phydev, 1);
+	phy_device_reset(phydev, 0);
+
+	ret = as21xxx_match_wait_id(phydev, &phy_id);
+	if (ret)
+		return ret;
+
+	ret = aeon_firmware_load(phydev);
+	if (ret)
+		return ret;
+
+	ret = as21xxx_ipc_init(phydev, priv);
+	if (ret)
+		return ret;
+
+	ret = phy_set_bits_mmd(phydev, MDIO_MMD_VEND1, VEND1_PTP_CLK,
+			       VEND1_PTP_CLK_EN);
+	if (ret)
+		return ret;
+
+	ret = as21xxx_config_init(phydev);
+	if (ret)
+		return ret;
+
+	return as21xxx_config_aneg(phydev);
+}
+
+/* Link watchdog.  While the link is down the driver only polls, and the
+ * firmware is loaded only at match/probe, so a firmware whose copper side
+ * stops negotiating stays like that until the next boot, with no link
+ * at any speed, while a firmware reload clears it at once.  An
+ * interface down/up does not help, since config_aneg() restarts
+ * autonegotiation only when the configuration has changed.
+ *
+ * Runs from read_status(), under phydev->lock, once per poll.  It keeps
+ * the registers of the first down poll, and once the link has been down
+ * for link_watchdog_restart_s it logs them with the current ones, asks
+ * the firmware for its version over the IPC, and then either restarts
+ * autonegotiation or, when the IPC does not answer or the link has been
+ * down for link_watchdog_reload_s, resets the PHY and reloads the
+ * firmware.  Later reloads follow at doubling intervals up to 30 min, so
+ * a port with no partner at all costs one reload per half hour.  The
+ * first link-up after an action is logged with the registers.
+ */
+static void as21xxx_link_wd(struct phy_device *phydev)
+{
+	unsigned int restart_s = READ_ONCE(link_watchdog_restart_s);
+	unsigned int reload_s = READ_ONCE(link_watchdog_reload_s);
+	struct as21xxx_priv *priv = phydev->priv;
+	unsigned int down_s;
+	int ipc, ret;
+
+	if (phydev->link) {
+		if (priv->wd_down && priv->wd_acted) {
+			as21xxx_wd_snapshot(phydev, priv->wd_last);
+			phydev_info(phydev,
+				    "link watchdog: link up after %lus down: %s\n",
+				    (jiffies - priv->wd_down_since) / HZ,
+				    priv->wd_last);
+		}
+		priv->wd_down = false;
+		return;
+	}
+
+	if (!restart_s || phydev->autoneg != AUTONEG_ENABLE)
+		return;
+
+	if (!priv->wd_down) {
+		priv->wd_down = true;
+		priv->wd_acted = false;
+		priv->wd_down_since = jiffies;
+		priv->wd_next = restart_s;
+		priv->wd_step = reload_s;
+		priv->wd_reload_at = reload_s ? max(reload_s, restart_s) : UINT_MAX;
+		as21xxx_wd_snapshot(phydev, priv->wd_at_drop);
+		return;
+	}
+
+	down_s = (jiffies - priv->wd_down_since) / HZ;
+	if (down_s < priv->wd_next)
+		return;
+
+	if (!priv->wd_acted) {
+		priv->wd_acted = true;
+		priv->wd_episodes++;
+		phydev_warn(phydev, "link watchdog: no link for %us, at the drop: %s\n",
+			    down_s, priv->wd_at_drop);
+	}
+
+	as21xxx_wd_snapshot(phydev, priv->wd_last);
+	ipc = aeon_ipc_get_fw_version(phydev);
+	if (ipc)
+		priv->wd_ipc_failures++;
+	phydev_warn(phydev, "link watchdog: no link for %us, ipc %d, now: %s\n",
+		    down_s, ipc, priv->wd_last);
+
+	if (reload_s && (ipc || down_s >= priv->wd_reload_at)) {
+		ret = as21xxx_wd_reload(phydev);
+		priv->wd_reloads++;
+		phydev_warn(phydev, "link watchdog: firmware reloaded (%d)\n", ret);
+		priv->wd_step = min_t(unsigned int, priv->wd_step * 2,
+				     AS21XXX_WD_RELOAD_MAX_S);
+		priv->wd_reload_at = down_s + priv->wd_step;
+		priv->wd_next = priv->wd_reload_at;
+	} else {
+		ret = genphy_c45_restart_aneg(phydev);
+		priv->wd_restarts++;
+		phydev_warn(phydev, "link watchdog: autonegotiation restarted (%d)\n",
+			    ret);
+		priv->wd_next = reload_s ? priv->wd_reload_at :
+				down_s + AS21XXX_WD_RELOAD_MAX_S;
 	}
 }
 
