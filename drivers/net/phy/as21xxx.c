@@ -210,6 +210,7 @@ struct as21xxx_priv {
 	unsigned int wd_restarts;
 	unsigned int wd_reloads;
 	unsigned int wd_ipc_failures;
+	unsigned int wd_requests;
 	char wd_at_drop[AS21XXX_WD_SNAP_LEN];
 	char wd_last[AS21XXX_WD_SNAP_LEN];
 };
@@ -705,10 +706,10 @@ static ssize_t link_watchdog_show(struct device *dev,
 	if (priv->wd_down)
 		down_s = (jiffies - priv->wd_down_since) / HZ;
 	len = sysfs_emit(buf,
-			 "episodes %u restarts %u reloads %u ipc_failures %u down_s %u\n"
+			 "episodes %u restarts %u reloads %u ipc_failures %u down_s %u requests %u\n"
 			 "at_drop %s\nlast %s\n",
 			 priv->wd_episodes, priv->wd_restarts, priv->wd_reloads,
-			 priv->wd_ipc_failures, down_s,
+			 priv->wd_ipc_failures, down_s, priv->wd_requests,
 			 priv->wd_at_drop[0] ? priv->wd_at_drop : "-",
 			 priv->wd_last[0] ? priv->wd_last : "-");
 	mutex_unlock(&phydev->lock);
@@ -717,9 +718,49 @@ static ssize_t link_watchdog_show(struct device *dev,
 }
 static DEVICE_ATTR_RO(link_watchdog);
 
+static void as21xxx_wd_snapshot(struct phy_device *phydev, char *buf);
+static int as21xxx_wd_reload(struct phy_device *phydev);
+
+/* Reset the PHY and reload its firmware on request, with the link up or
+ * down: the recovery the watchdog uses for a copper side that stopped
+ * negotiating, for a PHY that keeps its link but stops passing frames,
+ * which the PHY itself cannot see.  Root only; writing 1 reloads.
+ */
+static ssize_t link_watchdog_reload_store(struct device *dev,
+					  struct device_attribute *attr,
+					  const char *buf, size_t count)
+{
+	struct phy_device *phydev = to_phy_device(dev);
+	struct as21xxx_priv *priv = phydev->priv;
+	bool en;
+	int ret;
+
+	ret = kstrtobool(buf, &en);
+	if (ret)
+		return ret;
+	if (!en)
+		return -EINVAL;
+
+	mutex_lock(&phydev->lock);
+	ret = as21xxx_wd_reload(phydev);
+	priv->wd_reloads++;
+	priv->wd_requests++;
+	as21xxx_wd_snapshot(phydev, priv->wd_last);
+	phydev_warn(phydev, "link watchdog: firmware reloaded on request (%d): %s\n",
+		    ret, priv->wd_last);
+	mutex_unlock(&phydev->lock);
+
+	if (phy_is_started(phydev))
+		phy_trigger_machine(phydev);
+
+	return ret ? ret : count;
+}
+static DEVICE_ATTR_WO(link_watchdog_reload);
+
 static struct attribute *as21xxx_phy_attrs[] = {
 	&dev_attr_force_master.attr,
 	&dev_attr_link_watchdog.attr,
+	&dev_attr_link_watchdog_reload.attr,
 	NULL
 };
 
@@ -1378,9 +1419,9 @@ static int as21xxx_match_wait_id(struct phy_device *phydev, u32 *phy_id)
  * the SNR margin of the four pairs, PCS status, AN control and status,
  * the 10GBASE-T role registers, the vendor AN arbiter state, the speed
  * status and the IPC status.  1.1, 3.1, 3.33 and 7.1 hold latched bits
- * that these reads clear; the link is down whenever this runs, and
- * as21xxx_read_link() only needs the latched link bit to see drops of a
- * link that is up.
+ * that these reads clear; the link is down whenever this runs (a reload
+ * on request has just reset the PHY), and as21xxx_read_link() only needs
+ * the latched link bit to see drops of a link that is up.
  */
 static const struct {
 	u8 devad;
