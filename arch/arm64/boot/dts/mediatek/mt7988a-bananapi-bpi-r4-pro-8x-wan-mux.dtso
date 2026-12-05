@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: (GPL-2.0 OR MIT)
+/*
+ * Copyright (C) 2025 MediaTek Inc.
+ * Author: Frank Wunderlich <frank-w@public-files.de>
+ */
+
+/* This enables WAN-SFP on BPI-R4-Pro */
+
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+
+/ {
+	compatible = "bananapi,bpi-r4-pro", "mediatek,mt7988a";
+};
+
+&{/soc} {
+	wan_mux: mii-mux {
+		compatible = "mii-mux-auto";
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		//how to define switch-gpio?
+		//gpios = <3 GPIO_ACTIVE_HIGH>;
+		//output-high; /* select sfp */
+		//output-low; /* select phy */
+
+		port@0 {
+			reg = <0>;
+			sfp = <&sfp2>;
+			managed = "in-band-status";
+			phy-mode = "usxgmii";
+			takes-precedence;
+		};
+
+		port@1 {
+			reg = <1>;
+			phy-mode = "usxgmii";
+			phy-connection-type = "usxgmii";
+			managed = "in-band-status"; //needed for usxgmii
+			phy-handle = <&phy28>;
+		};
+	};
+};
+
+&{/soc/ethernet@15100000/mac@1} {
+	mii-mux-handle = <&wan_mux>;
+	status = "okay";
+};
+
+
+//SFP
+/*&{/soc/ethernet@15100000/mac@1} {
+	sfp = <&sfp2>;
+	managed = "in-band-status";
+	phy-mode = "usxgmii";
+	openwrt,netdev-name = "sfp-wan";
+	status = "okay";
+};
+
+&{/soc/pinctrl@1001f000} {
+	wan-sfp-hog {
+		gpio-hog;
+		gpios = <3 GPIO_ACTIVE_HIGH>;
+		line-name = "wan-sfp-hog";
+		output-high;
+	};
+};*/
+
+//phy
+/*&{/soc/ethernet@15100000/mac@1} {
+	phy-mode = "usxgmii";
+	phy-connection-type = "usxgmii";
+	managed = "in-band-status"; //needed for usxgmii
+	phy-handle = <&phy28>;
+	status = "okay";
+};
+
+&{/soc/pinctrl@1001f000} {
+	wan-phy-hog {
+		gpio-hog;
+		gpios = <3 GPIO_ACTIVE_HIGH>;
+		line-name = "wan-phy-hog";
+		output-low;
+	};
+};*/
