@@ -20,9 +20,6 @@
 
 #define VEND1_GLB_REG_CPU_CTRL		0xe
 #define   VEND1_GLB_CPU_CTRL_MASK	GENMASK(4, 0)
-#define   VEND1_GLB_CPU_CTRL_LED_POLARITY_MASK GENMASK(12, 8)
-#define   VEND1_GLB_CPU_CTRL_LED_POLARITY(_n) FIELD_PREP(VEND1_GLB_CPU_CTRL_LED_POLARITY_MASK, \
-							 BIT(_n))
 
 #define VEND1_FW_START_ADDR		0x100
 
@@ -33,16 +30,6 @@
 
 #define VEND1_PTP_CLK			0x142
 #define   VEND1_PTP_CLK_EN		BIT(6)
-
-/* 5 LED at step of 0x20
- * FE: Fast-Ethernet (10/100)
- * GE: Gigabit-Ethernet (1000)
- * NG: New-Generation (2500/5000/10000)
- */
-#define VEND1_LED_REG(_n)		(0x1800 + ((_n) * 0x10))
-#define   VEND1_LED_REG_A_EVENT		GENMASK(15, 11)
-#define VEND1_LED_CONF			0x1881
-#define   VEND1_LED_CONFG_BLINK		GENMASK(7, 0)
 
 #define VEND1_SPEED_STATUS		0x4002
 #define   VEND1_SPEED_MASK		GENMASK(7, 0)
@@ -161,34 +148,49 @@
 #define AEON_CPU_CTRL_FW_LOAD		(BIT(4) | BIT(2) | BIT(1) | BIT(0))
 #define AEON_CPU_CTRL_FW_START		BIT(0)
 
-enum as21xxx_led_event {
-	VEND1_LED_REG_A_EVENT_ON_10 = 0x0,
-	VEND1_LED_REG_A_EVENT_ON_100,
-	VEND1_LED_REG_A_EVENT_ON_1000,
-	VEND1_LED_REG_A_EVENT_ON_2500,
-	VEND1_LED_REG_A_EVENT_ON_5000,
-	VEND1_LED_REG_A_EVENT_ON_10000,
-	VEND1_LED_REG_A_EVENT_ON_FE_GE,
-	VEND1_LED_REG_A_EVENT_ON_NG,
-	VEND1_LED_REG_A_EVENT_ON_FULL_DUPLEX,
-	VEND1_LED_REG_A_EVENT_ON_COLLISION,
-	VEND1_LED_REG_A_EVENT_BLINK_TX,
-	VEND1_LED_REG_A_EVENT_BLINK_RX,
-	VEND1_LED_REG_A_EVENT_BLINK_ACT,
-	VEND1_LED_REG_A_EVENT_ON_LINK,
-	VEND1_LED_REG_A_EVENT_ON_LINK_BLINK_ACT,
-	VEND1_LED_REG_A_EVENT_ON_LINK_BLINK_RX,
-	VEND1_LED_REG_A_EVENT_ON_FE_GE_BLINK_ACT,
-	VEND1_LED_REG_A_EVENT_ON_NG_BLINK_ACT,
-	VEND1_LED_REG_A_EVENT_ON_NG_BLINK_FE_GE,
-	VEND1_LED_REG_A_EVENT_ON_FD_BLINK_COLLISION,
-	VEND1_LED_REG_A_EVENT_ON,
-	VEND1_LED_REG_A_EVENT_OFF,
+/* LED modes of IPC_CMD_SET_LED, in the firmware's numbering. The firmware
+ * keeps one mode per LED and writes the LED registers (VEND1 0x1800 + 0x10 * n)
+ * from it on every link change and from its link check, about once a second,
+ * so a value the driver writes there is lost. With the link down the firmware
+ * turns every LED off, whatever its mode.
+ * FE: Fast-Ethernet (10/100)
+ * GE: Gigabit-Ethernet (1000)
+ * NG: New-Generation (2500/5000/10000)
+ */
+enum as21xxx_led_mode {
+	AS21XXX_LED_MODE_OFF = 0,
+	AS21XXX_LED_MODE_ON_NG_BLINK_ACT,
+	AS21XXX_LED_MODE_ON_FE_GE_BLINK_ACT,
+	AS21XXX_LED_MODE_ON_LINK,
+	AS21XXX_LED_MODE_BLINK_ACT,
+	AS21XXX_LED_MODE_ON_LINK_BLINK_ACT,
+	AS21XXX_LED_MODE_ON_NG_BLINK_FE_GE,
+	AS21XXX_LED_MODE_ON_FE_GE,
+	AS21XXX_LED_MODE_ON_NG,
+	AS21XXX_LED_MODE_ON_FULL_DUPLEX,
+	AS21XXX_LED_MODE_ON_COLLISION,
+	AS21XXX_LED_MODE_BLINK_TX,
+	AS21XXX_LED_MODE_BLINK_RX,
+	AS21XXX_LED_MODE_ON_2500,
+	AS21XXX_LED_MODE_ON_1000,
+	AS21XXX_LED_MODE_ON_5000,
+	AS21XXX_LED_MODE_ON_LINK_BLINK_RX,
+	AS21XXX_LED_MODE_ON_100,
+	AS21XXX_LED_MODE_ON_10,
+	AS21XXX_LED_MODE_ON_10000,
+	AS21XXX_LED_MODE_ON_FD_BLINK_COLLISION,
+	AS21XXX_LED_MODE_ON,
 };
+
+/* Blink rate of IPC_CMD_SET_LED, for every LED:
+ * 1 15.625 Hz, 2 7.8125 Hz, 3 3.9063 Hz, 4 1.9531 Hz, 5 0.97656 Hz,
+ * 6 0.48828 Hz
+ */
+#define AS21XXX_LED_BLINK_RATE		3
 
 struct as21xxx_led_pattern_info {
 	unsigned int pattern;
-	u16 val;
+	u8 mode;
 };
 
 #define AS21XXX_WD_SNAP_LEN		256
@@ -198,6 +200,10 @@ struct as21xxx_priv {
 	bool parity_status;
 	/* Protect concurrent IPC access */
 	struct mutex ipc_lock;
+
+	/* LED modes and active-low mask, sent with IPC_CMD_SET_LED */
+	u8 led_mode[AEON_MAX_LEDS];
+	u8 led_active_low;
 
 	/* Link watchdog state, under phydev->lock (see as21xxx_link_wd()) */
 	bool wd_down;
@@ -228,60 +234,71 @@ MODULE_PARM_DESC(link_watchdog_reload_s,
 static struct as21xxx_led_pattern_info as21xxx_led_supported_pattern[] = {
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_10),
-		.val = VEND1_LED_REG_A_EVENT_ON_10
+		.mode = AS21XXX_LED_MODE_ON_10
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_100),
-		.val = VEND1_LED_REG_A_EVENT_ON_100
+		.mode = AS21XXX_LED_MODE_ON_100
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_1000),
-		.val = VEND1_LED_REG_A_EVENT_ON_1000
+		.mode = AS21XXX_LED_MODE_ON_1000
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_2500),
-		.val = VEND1_LED_REG_A_EVENT_ON_2500
+		.mode = AS21XXX_LED_MODE_ON_2500
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_5000),
-		.val = VEND1_LED_REG_A_EVENT_ON_5000
+		.mode = AS21XXX_LED_MODE_ON_5000
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_10000),
-		.val = VEND1_LED_REG_A_EVENT_ON_10000
+		.mode = AS21XXX_LED_MODE_ON_10000
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK),
-		.val = VEND1_LED_REG_A_EVENT_ON_LINK
+		.mode = AS21XXX_LED_MODE_ON_LINK
+	},
+	{
+		.pattern = BIT(TRIGGER_NETDEV_LINK) |
+			   BIT(TRIGGER_NETDEV_TX) |
+			   BIT(TRIGGER_NETDEV_RX),
+		.mode = AS21XXX_LED_MODE_ON_LINK_BLINK_ACT
+	},
+	{
+		.pattern = BIT(TRIGGER_NETDEV_LINK) |
+			   BIT(TRIGGER_NETDEV_RX),
+		.mode = AS21XXX_LED_MODE_ON_LINK_BLINK_RX
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_10) |
 			   BIT(TRIGGER_NETDEV_LINK_100) |
 			   BIT(TRIGGER_NETDEV_LINK_1000),
-		.val = VEND1_LED_REG_A_EVENT_ON_FE_GE
+		.mode = AS21XXX_LED_MODE_ON_FE_GE
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_2500) |
 			   BIT(TRIGGER_NETDEV_LINK_5000) |
 			   BIT(TRIGGER_NETDEV_LINK_10000),
-		.val = VEND1_LED_REG_A_EVENT_ON_NG
+		.mode = AS21XXX_LED_MODE_ON_NG
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_FULL_DUPLEX),
-		.val = VEND1_LED_REG_A_EVENT_ON_FULL_DUPLEX
+		.mode = AS21XXX_LED_MODE_ON_FULL_DUPLEX
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_TX),
-		.val = VEND1_LED_REG_A_EVENT_BLINK_TX
+		.mode = AS21XXX_LED_MODE_BLINK_TX
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_RX),
-		.val = VEND1_LED_REG_A_EVENT_BLINK_RX
+		.mode = AS21XXX_LED_MODE_BLINK_RX
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_TX) |
 			   BIT(TRIGGER_NETDEV_RX),
-		.val = VEND1_LED_REG_A_EVENT_BLINK_ACT
+		.mode = AS21XXX_LED_MODE_BLINK_ACT
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_10) |
@@ -290,7 +307,7 @@ static struct as21xxx_led_pattern_info as21xxx_led_supported_pattern[] = {
 			   BIT(TRIGGER_NETDEV_LINK_2500) |
 			   BIT(TRIGGER_NETDEV_LINK_5000) |
 			   BIT(TRIGGER_NETDEV_LINK_10000),
-		.val = VEND1_LED_REG_A_EVENT_ON_LINK
+		.mode = AS21XXX_LED_MODE_ON_LINK
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_10) |
@@ -301,7 +318,7 @@ static struct as21xxx_led_pattern_info as21xxx_led_supported_pattern[] = {
 			   BIT(TRIGGER_NETDEV_LINK_10000) |
 			   BIT(TRIGGER_NETDEV_TX) |
 			   BIT(TRIGGER_NETDEV_RX),
-		.val = VEND1_LED_REG_A_EVENT_ON_LINK_BLINK_ACT
+		.mode = AS21XXX_LED_MODE_ON_LINK_BLINK_ACT
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_10) |
@@ -311,7 +328,7 @@ static struct as21xxx_led_pattern_info as21xxx_led_supported_pattern[] = {
 			   BIT(TRIGGER_NETDEV_LINK_5000) |
 			   BIT(TRIGGER_NETDEV_LINK_10000) |
 			   BIT(TRIGGER_NETDEV_RX),
-		.val = VEND1_LED_REG_A_EVENT_ON_LINK_BLINK_RX
+		.mode = AS21XXX_LED_MODE_ON_LINK_BLINK_RX
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_10) |
@@ -319,7 +336,7 @@ static struct as21xxx_led_pattern_info as21xxx_led_supported_pattern[] = {
 			   BIT(TRIGGER_NETDEV_LINK_1000) |
 			   BIT(TRIGGER_NETDEV_TX) |
 			   BIT(TRIGGER_NETDEV_RX),
-		.val = VEND1_LED_REG_A_EVENT_ON_FE_GE_BLINK_ACT
+		.mode = AS21XXX_LED_MODE_ON_FE_GE_BLINK_ACT
 	},
 	{
 		.pattern = BIT(TRIGGER_NETDEV_LINK_2500) |
@@ -327,7 +344,7 @@ static struct as21xxx_led_pattern_info as21xxx_led_supported_pattern[] = {
 			   BIT(TRIGGER_NETDEV_LINK_10000) |
 			   BIT(TRIGGER_NETDEV_TX) |
 			   BIT(TRIGGER_NETDEV_RX),
-		.val = VEND1_LED_REG_A_EVENT_ON_NG_BLINK_ACT
+		.mode = AS21XXX_LED_MODE_ON_NG_BLINK_ACT
 	}
 };
 
@@ -822,6 +839,12 @@ static int as21xxx_probe(struct phy_device *phydev)
 	if (ret)
 		return ret;
 
+	/* LED0 on with link and blinking on activity, LED1 on with link.
+	 * config_init() sends them, the others stay off.
+	 */
+	priv->led_mode[0] = AS21XXX_LED_MODE_ON_LINK_BLINK_ACT;
+	priv->led_mode[1] = AS21XXX_LED_MODE_ON_LINK;
+
 	/* Even if PHY declare support for Clause 22 register,
 	 * Clause 45 register should be used for ANEG configuration
 	 * and restart. Clear the C22 bit for devices_in_package to
@@ -856,8 +879,33 @@ static int as21xxx_probe(struct phy_device *phydev)
 	return devm_device_add_group(&phydev->mdio.dev, &as21xxx_phy_group);
 }
 
+static int as21xxx_led_apply(struct phy_device *phydev)
+{
+	struct as21xxx_priv *priv = phydev->priv;
+	u16 ret_data[AEON_IPC_DATA_NUM_REGISTERS];
+	u16 data[AEON_MAX_LEDS + 2];
+	int i, ret;
+
+	for (i = 0; i < AEON_MAX_LEDS; i++)
+		data[i] = priv->led_mode[i];
+	data[AEON_MAX_LEDS] = priv->led_active_low;
+	data[AEON_MAX_LEDS + 1] = AS21XXX_LED_BLINK_RATE;
+
+	ret = aeon_ipc_send_msg(phydev, IPC_CMD_SET_LED, data, sizeof(data),
+				ret_data);
+
+	return ret < 0 ? ret : 0;
+}
+
 static int as21xxx_config_init(struct phy_device *phydev)
 {
+	int ret;
+
+	/* Also after a firmware reload, which starts with every LED off */
+	ret = as21xxx_led_apply(phydev);
+	if (ret)
+		return ret;
+
 	if (phydev->interface == PHY_INTERFACE_MODE_USXGMII)
 		return aeon_dpc_ra_enable(phydev);
 
@@ -1245,18 +1293,15 @@ static int as21xxx_read_status(struct phy_device *phydev)
 static int as21xxx_led_brightness_set(struct phy_device *phydev,
 				      u8 index, enum led_brightness value)
 {
-	u16 val = VEND1_LED_REG_A_EVENT_OFF;
+	struct as21xxx_priv *priv = phydev->priv;
 
-	if (index > AEON_MAX_LEDS)
+	if (index >= AEON_MAX_LEDS)
 		return -EINVAL;
 
-	if (value)
-		val = VEND1_LED_REG_A_EVENT_ON;
+	priv->led_mode[index] = value ? AS21XXX_LED_MODE_ON :
+					AS21XXX_LED_MODE_OFF;
 
-	return phy_modify_mmd(phydev, MDIO_MMD_VEND1,
-			      VEND1_LED_REG(index),
-			      VEND1_LED_REG_A_EVENT,
-			      FIELD_PREP(VEND1_LED_REG_A_EVENT, val));
+	return as21xxx_led_apply(phydev);
 }
 
 static int as21xxx_led_hw_is_supported(struct phy_device *phydev, u8 index,
@@ -1264,7 +1309,7 @@ static int as21xxx_led_hw_is_supported(struct phy_device *phydev, u8 index,
 {
 	int i;
 
-	if (index > AEON_MAX_LEDS)
+	if (index >= AEON_MAX_LEDS)
 		return -EINVAL;
 
 	for (i = 0; i < ARRAY_SIZE(as21xxx_led_supported_pattern); i++)
@@ -1277,55 +1322,50 @@ static int as21xxx_led_hw_is_supported(struct phy_device *phydev, u8 index,
 static int as21xxx_led_hw_control_get(struct phy_device *phydev, u8 index,
 				      unsigned long *rules)
 {
-	int i, val;
+	struct as21xxx_priv *priv = phydev->priv;
+	int i;
 
-	if (index > AEON_MAX_LEDS)
+	if (index >= AEON_MAX_LEDS)
 		return -EINVAL;
 
-	val = phy_read_mmd(phydev, MDIO_MMD_VEND1, VEND1_LED_REG(index));
-	if (val < 0)
-		return val;
-
-	val = FIELD_GET(VEND1_LED_REG_A_EVENT, val);
 	for (i = 0; i < ARRAY_SIZE(as21xxx_led_supported_pattern); i++)
-		if (val == as21xxx_led_supported_pattern[i].val) {
+		if (priv->led_mode[index] ==
+		    as21xxx_led_supported_pattern[i].mode) {
 			*rules = as21xxx_led_supported_pattern[i].pattern;
 			return 0;
 		}
 
-	/* Should be impossible */
+	/* On, off and modes without a netdev rule */
 	return -EINVAL;
 }
 
 static int as21xxx_led_hw_control_set(struct phy_device *phydev, u8 index,
 				      unsigned long rules)
 {
-	u16 val = 0;
+	struct as21xxx_priv *priv = phydev->priv;
 	int i;
 
-	if (index > AEON_MAX_LEDS)
+	if (index >= AEON_MAX_LEDS)
 		return -EINVAL;
 
 	for (i = 0; i < ARRAY_SIZE(as21xxx_led_supported_pattern); i++)
 		if (rules == as21xxx_led_supported_pattern[i].pattern) {
-			val = as21xxx_led_supported_pattern[i].val;
-			break;
+			priv->led_mode[index] =
+				as21xxx_led_supported_pattern[i].mode;
+			return as21xxx_led_apply(phydev);
 		}
 
-	return phy_modify_mmd(phydev, MDIO_MMD_VEND1,
-			      VEND1_LED_REG(index),
-			      VEND1_LED_REG_A_EVENT,
-			      FIELD_PREP(VEND1_LED_REG_A_EVENT, val));
+	return -EOPNOTSUPP;
 }
 
 static int as21xxx_led_polarity_set(struct phy_device *phydev, int index,
 				    unsigned long modes)
 {
+	struct as21xxx_priv *priv = phydev->priv;
 	bool led_active_low = false;
-	u16 mask, val = 0;
 	u32 mode;
 
-	if (index > AEON_MAX_LEDS)
+	if (index >= AEON_MAX_LEDS)
 		return -EINVAL;
 
 	for_each_set_bit(mode, &modes, __PHY_LED_MODES_NUM) {
@@ -1341,13 +1381,12 @@ static int as21xxx_led_polarity_set(struct phy_device *phydev, int index,
 		}
 	}
 
-	mask = VEND1_GLB_CPU_CTRL_LED_POLARITY(index);
 	if (led_active_low)
-		val = VEND1_GLB_CPU_CTRL_LED_POLARITY(index);
+		priv->led_active_low |= BIT(index);
+	else
+		priv->led_active_low &= ~BIT(index);
 
-	return phy_modify_mmd(phydev, MDIO_MMD_VEND1,
-			      VEND1_GLB_REG_CPU_CTRL,
-			      mask, val);
+	return as21xxx_led_apply(phydev);
 }
 
 /* phydev->drv is not assigned while match_phy_device() is running, so
