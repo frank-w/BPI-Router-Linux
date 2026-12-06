@@ -503,6 +503,13 @@ static void sfp_quirk_disable_autoneg(const struct sfp_eeprom_id *id,
 	linkmode_clear_bit(ETHTOOL_LINK_MODE_Autoneg_BIT, caps->link_modes);
 }
 
+static void sfp_quirk_luleey_xpon(const struct sfp_eeprom_id *id,
+				  struct sfp_module_caps *caps)
+{
+	sfp_quirk_2500basex(id, caps);
+	sfp_quirk_disable_autoneg(id, caps);
+}
+
 static void sfp_quirk_oem_2_5g(const struct sfp_eeprom_id *id,
 			       struct sfp_module_caps *caps)
 {
@@ -636,6 +643,9 @@ static const struct sfp_quirk sfp_quirks[] = {
 
 	// HORACO HC-10GE-113C uses Rollball protocol to talk to the PHY.
 	SFP_QUIRK_F("OEM", "HC-10GE-113C", sfp_fixup_rollball),
+
+	// LuLeey LL-XS2510 XPON stick supports 2500base-X without autoneg.
+	SFP_QUIRK_S("OEM", "XPON-Stick", sfp_quirk_luleey_xpon),
 
 	// OEM SFP-GE-T is a 1000Base-T module with broken TX_FAULT indicator
 	SFP_QUIRK_F("OEM", "SFP-GE-T", sfp_fixup_ignore_tx_fault),
