@@ -2892,6 +2892,12 @@ struct phylink *phylink_create(struct phylink_config *config,
 	struct phylink *pl;
 	int ret;
 
+	dev_err(config->dev,
+        "PCS DEBUG: interfaces=%d callback=%d num_possible_pcs=%u\n",
+        has_pcs_interfaces,
+        has_pcs_callback,
+        config->num_possible_pcs);
+
 	if (has_pcs_interfaces != has_pcs_callback ||
 	    has_pcs_interfaces != has_pcs_count) {
 		dev_err(config->dev,

@@ -5758,7 +5758,7 @@ static int mtk_add_mac(struct mtk_eth *eth, struct device_node *np)
 	/* LPI above 1 Gbps is not supported */
 	mac->phylink_config.lpi_capabilities = MAC_100FD | MAC_1000FD;
 	mac->phylink_config.lpi_timer_default = 1000;
-	mac->phylink_config.fill_available_pcs = mtk_fill_available_pcs;
+	//mac->phylink_config.fill_available_pcs = mtk_fill_available_pcs;
 
 	/* MT7623 gmac0 is now missing its speed-specific PLL configuration
 	 * in its .mac_config method (since state->speed is not valid there.
@@ -5879,6 +5879,50 @@ no_pcs:
 
 	eth->netdev[id]->irq = eth->irq_fe[MTK_FE_IRQ_SHARED];
 	eth->netdev[id]->dev.of_node = np;
+
+	dev_err(mac->phylink_config.dev,
+        "MTK PCS DEBUG1: interfaces=%d callback=%d num_possible_pcs=%u\n",
+        !phy_interface_empty(mac->phylink_config.pcs_interfaces),
+        !!mac->phylink_config.fill_available_pcs,
+        mac->phylink_config.num_possible_pcs);
+
+	/*if (!phy_interface_empty(mac->phylink_config.pcs_interfaces)) {
+		mac->phylink_config.num_possible_pcs =
+			fwnode_phylink_pcs_count(dev_fwnode(&eth->netdev[id]->dev));
+
+		mac->phylink_config.fill_available_pcs = mtk_fill_available_pcs;
+	}*/
+
+	struct fwnode_handle *fwnode = of_fwnode_handle(mac->of_node);
+	unsigned int pcs_count = fwnode_phylink_pcs_count(fwnode);
+	if (pcs_count > 0) {
+		mac->phylink_config.num_possible_pcs = pcs_count;
+		mac->phylink_config.fill_available_pcs = mtk_fill_available_pcs;
+	} else {
+		mac->phylink_config.num_possible_pcs = 0;
+		mac->phylink_config.fill_available_pcs = NULL;
+
+		/* MAC ohne PCS darf keine PCS-Interfaces deklarieren. */
+		bitmap_zero(mac->phylink_config.pcs_interfaces,
+					PHY_INTERFACE_MODE_MAX);
+	}
+
+	dev_err(mac->phylink_config.dev,
+        "MTK PCS DEBUG2: interfaces=%d callback=%d num_possible_pcs=%u\n",
+        !phy_interface_empty(mac->phylink_config.pcs_interfaces),
+        !!mac->phylink_config.fill_available_pcs,
+        mac->phylink_config.num_possible_pcs);
+
+	dev_info(mac->phylink_config.dev,
+         "GMAC%d: pcs_interfaces=%d pcs_count=%u\n",
+         mac->id,
+         !phy_interface_empty(mac->phylink_config.pcs_interfaces),
+         fwnode_phylink_pcs_count(dev_fwnode(mac->phylink_config.dev)));
+
+	dev_info(eth->dev,
+         "MAC%d node=%pOF phy_mode=%d pcs_count=%u\n",
+         id, mac->of_node, phy_mode,
+         fwnode_phylink_pcs_count(of_fwnode_handle(mac->of_node)));
 
 	phylink = phylink_create(&mac->phylink_config,
 				 of_fwnode_handle(mac->of_node),
