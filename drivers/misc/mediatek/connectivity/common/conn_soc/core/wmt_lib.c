@@ -1783,9 +1783,7 @@ VOID wmt_lib_set_patch_info(P_WMT_PATCH_INFO pPatchinfo)
 {
 	P_DEV_WMT pWmtDev = &gDevWmt;
 
-	if (pPatchinfo)
-		pWmtDev->pWmtPatchInfo = pPatchinfo;
-
+	pWmtDev->pWmtPatchInfo = pPatchinfo;
 }
 
 INT32 wmt_lib_set_current_op(P_DEV_WMT pWmtDev, P_OSAL_OP pOp)

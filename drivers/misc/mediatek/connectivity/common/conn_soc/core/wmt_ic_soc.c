@@ -42,6 +42,7 @@
 #include "wmt_core.h"
 #include "wmt_lib.h"
 #include "stp_core.h"
+#include "wmt_dev.h"
 
 /*******************************************************************************
 *                              C O N S T A N T S
@@ -2001,13 +2002,7 @@ done:
 #if CFG_WMT_MULTI_PATCH
 static INT32 mtk_wcn_soc_patch_info_prepare(VOID)
 {
-	INT32 iRet = -1;
-	WMT_CTRL_DATA ctrlData;
-
-	ctrlData.ctrlId = WMT_CTRL_PATCH_SEARCH;
-	iRet = wmt_ctrl(&ctrlData);
-
-	return iRet;
+	return wmt_dev_patch_info_prepare();
 }
 
 static INT32 mtk_wcn_soc_patch_dwn(UINT32 index)

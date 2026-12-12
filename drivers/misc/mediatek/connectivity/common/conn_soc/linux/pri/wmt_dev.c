@@ -59,10 +59,10 @@
 #endif
 #define BUF_LEN_MAX 384
 #include <linux/proc_fs.h>
+#include <linux/mutex.h>
 #ifdef CONFIG_COMPAT
 #define COMPAT_WMT_IOCTL_SET_PATCH_NAME		_IOW(WMT_IOC_MAGIC, 4, compat_uptr_t)
 #define COMPAT_WMT_IOCTL_LPBK_TEST			_IOWR(WMT_IOC_MAGIC, 8, compat_uptr_t)
-#define COMPAT_WMT_IOCTL_SET_PATCH_INFO		_IOW(WMT_IOC_MAGIC, 15, compat_uptr_t)
 #define COMPAT_WMT_IOCTL_PORT_NAME			_IOWR(WMT_IOC_MAGIC, 20, compat_uptr_t)
 #define COMPAT_WMT_IOCTL_WMT_CFG_NAME			_IOWR(WMT_IOC_MAGIC, 21, compat_uptr_t)
 #define COMPAT_WMT_IOCTL_SEND_BGW_DS_CMD		_IOW(WMT_IOC_MAGIC, 25, compat_uptr_t)
@@ -77,8 +77,6 @@
 #define WMT_IOCTL_LPBK_TEST				_IOWR(WMT_IOC_MAGIC, 8, char*)
 #define WMT_IOCTL_GET_CHIP_INFO			_IOR(WMT_IOC_MAGIC, 12, int)
 #define WMT_IOCTL_SET_LAUNCHER_KILL		_IOW(WMT_IOC_MAGIC, 13, int)
-#define WMT_IOCTL_SET_PATCH_NUM			_IOW(WMT_IOC_MAGIC, 14, int)
-#define WMT_IOCTL_SET_PATCH_INFO		_IOW(WMT_IOC_MAGIC, 15, char*)
 #define WMT_IOCTL_PORT_NAME			_IOWR(WMT_IOC_MAGIC, 20, char*)
 #define WMT_IOCTL_WMT_CFG_NAME			_IOWR(WMT_IOC_MAGIC, 21, char*)
 #define WMT_IOCTL_WMT_QUERY_CHIPID	_IOR(WMT_IOC_MAGIC, 22, int)
@@ -119,7 +117,8 @@ static INT32 gWmtInitDone;
 static wait_queue_head_t gWmtInitWq;
 
 P_WMT_PATCH_INFO pPatchInfo = NULL;
-UINT32 pAtchNum = 0;
+static DEFINE_MUTEX(gWmtInitLock);
+static bool gWmtInitialized;
 
 #if (defined(CONFIG_MTK_GMO_RAM_OPTIMIZE) && !defined(CONFIG_MT_ENG_BUILD))
 #define WMT_EMI_DEBUG_BUF_SIZE (8*1024)
@@ -1574,6 +1573,63 @@ INT32 wmt_dev_patch_get(PUINT8 pPatchName, osal_firmware **ppPatch, INT32 padSzB
 	return -1;
 }
 
+INT32 wmt_dev_firmware_get(const char *name, osal_firmware **ppFirmware, INT32 padSzBuf)
+{
+	const struct firmware *firmware;
+	struct device *dev;
+	osal_firmware *copy;
+	UINT8 *data;
+	INT32 ret;
+
+	if (!name || !ppFirmware || padSzBuf < 0)
+		return -EINVAL;
+
+	if (*ppFirmware)
+		wmt_dev_patch_put(ppFirmware);
+
+	dev = wmt_plat_get_device();
+	if (!dev)
+		return -ENODEV;
+
+	ret = request_firmware(&firmware, name, dev);
+	if (ret) {
+		WMT_ERR_FUNC("request_firmware(%s) failed: %d\n", name, ret);
+		return ret;
+	}
+
+	if (!firmware->size) {
+		release_firmware(firmware);
+		return -EINVAL;
+	}
+
+	if (firmware->size > SIZE_MAX - padSzBuf - 3) {
+		release_firmware(firmware);
+		return -EOVERFLOW;
+	}
+
+	copy = kzalloc(sizeof(*copy), GFP_KERNEL);
+	if (!copy) {
+		release_firmware(firmware);
+		return -ENOMEM;
+	}
+
+	data = vmalloc(ALIGN(firmware->size + padSzBuf, 4));
+	if (!data) {
+		kfree(copy);
+		release_firmware(firmware);
+		return -ENOMEM;
+	}
+
+	memset(data, 0, padSzBuf);
+	memcpy(data + padSzBuf, firmware->data, firmware->size);
+	copy->data = data;
+	copy->size = firmware->size;
+	*ppFirmware = copy;
+	release_firmware(firmware);
+
+	return 0;
+}
+
 INT32 wmt_dev_patch_put(osal_firmware **ppPatch)
 {
 	if (NULL != *ppPatch) {
@@ -1588,10 +1644,85 @@ INT32 wmt_dev_patch_put(osal_firmware **ppPatch)
 
 VOID wmt_dev_patch_info_free(VOID)
 {
-
 	kfree(pPatchInfo);
 	pPatchInfo = NULL;
+	wmt_lib_set_patch_num(0);
+	wmt_lib_set_patch_info(NULL);
 
+}
+
+INT32 wmt_dev_patch_info_prepare(VOID)
+{
+	static const char * const patch_names[] = {
+		"mediatek/mt7623/ROMv2_lm_patch_1_0_hdr.bin",
+		"mediatek/mt7623/ROMv2_lm_patch_1_1_hdr.bin",
+	};
+	osal_firmware *patch = NULL;
+	P_WMT_PATCH_INFO patch_info;
+	UINT8 patch_version[2] = { 0 };
+	bool sequence_seen[ARRAY_SIZE(patch_names)] = { false };
+	UINT32 i;
+	INT32 ret;
+
+	wmt_dev_patch_info_free();
+	patch_info = kcalloc(ARRAY_SIZE(patch_names), sizeof(*patch_info), GFP_KERNEL);
+	if (!patch_info)
+		return -ENOMEM;
+
+	for (i = 0; i < ARRAY_SIZE(patch_names); i++) {
+		UINT8 patch_count;
+		UINT8 sequence;
+		P_WMT_PATCH_INFO info;
+
+		ret = wmt_dev_firmware_get(patch_names[i], &patch, 0);
+		if (ret)
+			goto error;
+
+		if (patch->size < 28) {
+			ret = -EINVAL;
+			WMT_ERR_FUNC("patch %s is too short\n", patch_names[i]);
+			goto error;
+		}
+
+		if (i == 0) {
+			patch_version[0] = patch->data[22];
+			patch_version[1] = patch->data[23];
+		} else if (patch->data[22] != patch_version[0] ||
+			   patch->data[23] != patch_version[1]) {
+			ret = -EINVAL;
+			WMT_ERR_FUNC("patch version mismatch in %s\n", patch_names[i]);
+			goto error;
+		}
+
+		patch_count = patch->data[24] >> 4;
+		sequence = patch->data[24] & 0x0f;
+		if (patch_count != ARRAY_SIZE(patch_names) || !sequence ||
+		    sequence > ARRAY_SIZE(patch_names) || sequence_seen[sequence - 1]) {
+			ret = -EINVAL;
+			WMT_ERR_FUNC("invalid patch sequence metadata in %s\n", patch_names[i]);
+			goto error;
+		}
+
+		info = &patch_info[sequence - 1];
+		info->dowloadSeq = sequence;
+		info->addRess[0] = 0;
+		info->addRess[1] = patch->data[25];
+		info->addRess[2] = patch->data[26];
+		info->addRess[3] = patch->data[27];
+		strscpy(info->patchName, patch_names[i], sizeof(info->patchName));
+		sequence_seen[sequence - 1] = true;
+		wmt_dev_patch_put(&patch);
+	}
+
+	pPatchInfo = patch_info;
+	wmt_lib_set_patch_num(ARRAY_SIZE(patch_names));
+	wmt_lib_set_patch_info(pPatchInfo);
+	return 0;
+
+error:
+	wmt_dev_patch_put(&patch);
+	kfree(patch_info);
+	return ret;
 }
 
 MTK_WCN_BOOL wmt_dev_is_file_exist(PUINT8 pFileName)
@@ -2137,52 +2268,6 @@ long WMT_unlocked_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		}
 		break;
 
-	case WMT_IOCTL_SET_PATCH_NUM:{
-			pAtchNum = arg;
-			WMT_DBG_FUNC(" get patch num from launcher = %d\n", pAtchNum);
-			wmt_lib_set_patch_num(pAtchNum);
-			pPatchInfo = kcalloc(pAtchNum, sizeof(WMT_PATCH_INFO), GFP_ATOMIC);
-			if (!pPatchInfo) {
-				WMT_ERR_FUNC("allocate memory fail!\n");
-				break;
-			}
-		}
-		break;
-
-	case WMT_IOCTL_SET_PATCH_INFO:{
-			WMT_PATCH_INFO wMtPatchInfo;
-			P_WMT_PATCH_INFO pTemp = NULL;
-			UINT32 dWloadSeq;
-			static UINT32 counter;
-
-			if (!pPatchInfo) {
-				WMT_ERR_FUNC("NULL patch info pointer\n");
-				break;
-			}
-
-			if (copy_from_user(&wMtPatchInfo, (void *)arg, sizeof(WMT_PATCH_INFO))) {
-				WMT_ERR_FUNC("copy_from_user failed at %d\n", __LINE__);
-				iRet = -EFAULT;
-				break;
-			}
-
-			dWloadSeq = wMtPatchInfo.dowloadSeq;
-			WMT_DBG_FUNC(
-				"patch dl seq %d,name %s,address info 0x%02x,0x%02x,0x%02x,0x%02x\n",
-			     dWloadSeq, wMtPatchInfo.patchName,
-			     wMtPatchInfo.addRess[0],
-			     wMtPatchInfo.addRess[1],
-			     wMtPatchInfo.addRess[2],
-			     wMtPatchInfo.addRess[3]);
-			osal_memcpy(pPatchInfo + dWloadSeq - 1, &wMtPatchInfo, sizeof(WMT_PATCH_INFO));
-			pTemp = pPatchInfo + dWloadSeq - 1;
-			if (++counter == pAtchNum) {
-				wmt_lib_set_patch_info(pPatchInfo);
-				counter = 0;
-			}
-		}
-		break;
-
 	case WMT_IOCTL_WMT_COREDUMP_CTRL:
 			mtk_wcn_stp_coredump_flag_ctrl(arg);
 		break;
@@ -2303,9 +2388,6 @@ long WMT_compat_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 			break;
 		case COMPAT_WMT_IOCTL_LPBK_TEST:
 			ret = WMT_unlocked_ioctl(filp, WMT_IOCTL_LPBK_TEST, (unsigned long)compat_ptr(arg));
-			break;
-		case COMPAT_WMT_IOCTL_SET_PATCH_INFO:
-			ret = WMT_unlocked_ioctl(filp, WMT_IOCTL_SET_PATCH_INFO, (unsigned long)compat_ptr(arg));
 			break;
 		case COMPAT_WMT_IOCTL_PORT_NAME:
 			ret = WMT_unlocked_ioctl(filp, WMT_IOCTL_PORT_NAME, (unsigned long)compat_ptr(arg));
@@ -2499,6 +2581,7 @@ static void WMT_exit(void)
 {
 	dev_t dev = MKDEV(gWmtMajor, 0);
 
+	wmt_dev_patch_info_free();
 	osal_sleepable_lock_deinit(&g_es_lr_lock);
 #ifdef CONFIG_EARLYSUSPEND
 	unregister_early_suspend(&wmt_early_suspend_handler);
@@ -2543,13 +2626,28 @@ static void WMT_exit(void)
 
 int mtk_wcn_soc_common_drv_init(void)
 {
-	return WMT_init();
+	int ret = 0;
+
+	mutex_lock(&gWmtInitLock);
+	if (!gWmtInitialized) {
+		ret = WMT_init();
+		if (!ret)
+			gWmtInitialized = true;
+	}
+	mutex_unlock(&gWmtInitLock);
+
+	return ret;
 
 }
 EXPORT_SYMBOL(mtk_wcn_soc_common_drv_init);
 void mtk_wcn_soc_common_drv_exit(void)
 {
-	return WMT_exit();
+	mutex_lock(&gWmtInitLock);
+	if (gWmtInitialized) {
+		WMT_exit();
+		gWmtInitialized = false;
+	}
+	mutex_unlock(&gWmtInitLock);
 }
 EXPORT_SYMBOL(mtk_wcn_soc_common_drv_exit);
 
