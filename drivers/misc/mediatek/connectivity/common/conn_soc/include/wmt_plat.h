@@ -24,6 +24,8 @@
 #include "stp_exp.h"
 #include <mtk_wcn_cmb_stub.h>
 
+struct device;
+
 /* #include "mtk_wcn_consys_hw.h" */
 
 /*******************************************************************************
@@ -248,6 +250,7 @@ extern INT32 wmt_set_pmic_voltage(UINT32 level);
 INT32 wmt_plat_init(UINT32 co_clock_type);
 
 INT32 wmt_plat_deinit(VOID);
+struct device *wmt_plat_get_device(VOID);
 
 INT32 wmt_plat_pwr_ctrl(ENUM_FUNC_STATE state);
 

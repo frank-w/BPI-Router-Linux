@@ -28,7 +28,9 @@
 extern VOID wmt_dev_rx_event_cb(VOID);
 extern INT32 wmt_dev_rx_timeout(P_OSAL_EVENT pEvent);
 extern INT32 wmt_dev_patch_get(PUINT8 pPatchName, osal_firmware **ppPatch, INT32 padSzBuf);
+extern INT32 wmt_dev_firmware_get(const char *name, osal_firmware **ppFirmware, INT32 padSzBuf);
 extern INT32 wmt_dev_patch_put(osal_firmware **ppPatch);
+extern INT32 wmt_dev_patch_info_prepare(VOID);
 extern VOID wmt_dev_patch_info_free(VOID);
 extern VOID wmt_dev_send_cmd_to_daemon(UINT32 cmd);
 extern MTK_WCN_BOOL wmt_dev_get_early_suspend_state(VOID);

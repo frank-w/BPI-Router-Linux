@@ -2822,12 +2822,6 @@ int set_p2p_mode_handler(struct net_device *netdev, PARAM_CUSTOM_P2P_SET_STRUCT_
 #endif
 }
 
-static void set_dbg_level_handler(unsigned char dbg_lvl[DBG_MODULE_NUM])
-{
-	kalMemCopy(aucDebugModule, dbg_lvl, sizeof(aucDebugModule));
-	kalPrint("[wlan] change debug level");
-}
-
 /*----------------------------------------------------------------------------*/
 /*!
 * \brief Wlan probe function. This function probes and initializes the device.
@@ -2840,6 +2834,8 @@ static void set_dbg_level_handler(unsigned char dbg_lvl[DBG_MODULE_NUM])
 * \retval negative value Failed
 */
 /*----------------------------------------------------------------------------*/
+static bool fgWmtWifiEnabled;
+
 static INT_32 wlanProbe(PVOID pvData)
 {
 	struct wireless_dev *prWdev = NULL;
@@ -3137,8 +3133,6 @@ bailout:
 		/* if p2p module is inserted, notify tx_thread to init p2p network */
 		if (rSubModHandler[P2P_MODULE].subModInit)
 			wlanSubModInit(prGlueInfo);
-		/* register set_p2p_mode handler to mtk_wmt_wifi */
-		register_set_p2p_mode_handler(set_p2p_mode_handler);
 #endif
 #if CFG_SPM_WORKAROUND_FOR_HOTSPOT
 		if (glIsChipNeedWakelock(prGlueInfo))
@@ -3257,9 +3251,6 @@ static VOID wlanRemove(VOID)
 		DBGLOG(INIT, ERROR, "0 == u4WlanDevNum\n");
 		return;
 	}
-	/* unregister set_p2p_mode handler to mtk_wmt_wifi */
-	register_set_p2p_mode_handler(NULL);
-
 	prDev = arWlanDevInfo[u4WlanDevNum - 1].prDev;
 	prWlandevInfo = &arWlanDevInfo[u4WlanDevNum - 1];
 
@@ -3396,6 +3387,13 @@ static VOID wlanRemove(VOID)
 	}
 #endif
 
+	if (fgWmtWifiEnabled) {
+		if (mtk_wcn_wmt_func_off(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE)
+			DBGLOG(INIT, ERROR, "WMT Wi-Fi function off failed\n");
+		else
+			fgWmtWifiEnabled = false;
+	}
+
 	/* 4 <5> Release the Bus */
 	glBusRelease(prDev);
 
@@ -3441,6 +3439,12 @@ static int initWlan(void)
 
 	spin_lock_init(&g_p2p_lock);
 
+	ret = mtk_wcn_soc_common_drv_init();
+	if (ret) {
+		DBGLOG(INIT, ERROR, "WMT common driver init failed: %d\n", ret);
+		return ret;
+	}
+
 	/* memory pre-allocation */
 	kalInitIOBuffer();
 	procInitFs();
@@ -3455,8 +3459,16 @@ static int initWlan(void)
 	glResetInit();
 #endif
 
-	/* register set_dbg_level handler to mtk_wmt_wifi */
-	register_set_dbg_level_handler(set_dbg_level_handler);
+	if (mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE) {
+		DBGLOG(INIT, ERROR, "WMT Wi-Fi function on failed\n");
+		glUnregisterBus(wlanRemove);
+#if CFG_CHIP_RESET_SUPPORT
+		glResetUninit();
+#endif
+		kalUninitIOBuffer();
+		return -EIO;
+	}
+	fgWmtWifiEnabled = true;
 
 	/* Set the initial DEBUG CLASS of each module */
 	return ret;
@@ -3475,9 +3487,6 @@ static int initWlan(void)
 static VOID exitWlan(void)
 {
 	DBGLOG(INIT, INFO, "exitWlan\n");
-
-	/* unregister set_dbg_level handler to mtk_wmt_wifi */
-	register_set_dbg_level_handler(NULL);
 
 #if CFG_CHIP_RESET_SUPPORT
 	glResetUninit();

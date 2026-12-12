@@ -81,8 +81,7 @@ obj-$(CONFIG_MTK_COMBO_BT) 	+= mtk_stp_bt$(EXT_FLAG).o
 mtk_stp_bt$(EXT_FLAG)-objs	:= $(LINUX_PUB_DIR)stp_chrdev_bt.o
 
 # WMT LIBRARY WIFI CONTROL DRIVER
-obj-$(CONFIG_MTK_COMBO_WIFI) += mtk_wmt_wifi$(EXT_FLAG).o
-mtk_wmt_wifi$(EXT_FLAG)-objs := $(LINUX_PUB_DIR)wmt_chrdev_wifi.o
+# Wi-Fi power and AP/STA mode are managed by wlan_gen2/cfg80211.
 
 endif
 

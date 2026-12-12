@@ -67,13 +67,10 @@
 ********************************************************************************
 */
 
-/*  Get interface name and running mode from module insertion parameter
-*       Usage: insmod p2p.ko mode=1
-*       default: interface name is p2p%d
-*                   running mode is P2P
+/* Keep the AP interface available for hostapd; the primary wlan interface remains STA-capable.
 */
-static PUCHAR ifname = P2P_MODE_INF_NAME;
-static UINT_16 mode = RUNNING_P2P_MODE;
+static PUCHAR ifname = AP_MODE_INF_NAME;
+static UINT_16 mode = RUNNING_AP_MODE;
 
 /*******************************************************************************
 *                                 M A C R O S

@@ -923,7 +923,7 @@
 #define CFG_FW_FILENAME             L"WIFI_RAM_CODE"
 #define CFG_FW_FILENAME_E6          L"WIFI_RAM_CODE_E6"
 #else
-#define CFG_FW_FILENAME             "WIFI_RAM_CODE"
+#define CFG_FW_FILENAME             "mediatek/mt7623/WIFI_RAM_CODE_7623"
 #endif
 #ifndef LINUX
 #define CFG_SUPPORT_CFG_FILE     0

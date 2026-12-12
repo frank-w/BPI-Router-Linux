@@ -717,6 +717,12 @@ UINT32 mtk_wcn_consys_soc_chipid(void)
 	return PLATFORM_SOC_CHIP;
 }
 
+struct device *wmt_plat_get_device(VOID)
+{
+	return my_pdev ? &my_pdev->dev : NULL;
+}
+EXPORT_SYMBOL(wmt_plat_get_device);
+
 struct pinctrl *mtk_wcn_consys_get_pinctrl()
 {
 	return consys_pinctrl;

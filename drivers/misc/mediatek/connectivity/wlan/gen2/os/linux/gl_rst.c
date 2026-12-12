@@ -51,6 +51,9 @@
 #include "precomp.h"
 #include "gl_rst.h"
 
+UINT_32 g_IsNeedDoChipReset;
+EXPORT_SYMBOL(g_IsNeedDoChipReset);
+
 #if CFG_CHIP_RESET_SUPPORT
 
 /*******************************************************************************
@@ -147,7 +150,6 @@ static void *glResetCallback(ENUM_WMTDRV_TYPE_T eSrcType,
 			case WMTRSTMSG_RESET_START:
 				DBGLOG(INIT, WARN, "Whole chip reset start!\n");
 				fgIsResetting = TRUE;
-				wifi_reset_start();
 				break;
 
 			case WMTRSTMSG_RESET_END:
@@ -192,7 +194,9 @@ static void mtk_wifi_reset(struct work_struct *work)
 {
 	RESET_STRUCT_T *rst = container_of(work, RESET_STRUCT_T, rst_work);
 
-	wifi_reset_end(rst->rst_data);
+	if (rst->rst_data == RESET_SUCCESS &&
+	    mtk_wcn_wmt_func_on(WMTDRV_TYPE_WIFI) == MTK_WCN_BOOL_FALSE)
+		DBGLOG(INIT, ERROR, "WMT Wi-Fi function-on after reset failed\n");
 }
 
 /*----------------------------------------------------------------------------*/
