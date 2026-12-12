@@ -86,7 +86,6 @@ static INT32 wmt_ctrl_get_wmt_conf(P_WMT_CTRL_DATA);
 static INT32 wmt_ctrl_others(P_WMT_CTRL_DATA);
 static INT32 wmt_ctrl_tx(P_WMT_CTRL_DATA);
 static INT32 wmt_ctrl_rx(P_WMT_CTRL_DATA);
-static INT32 wmt_ctrl_patch_search(P_WMT_CTRL_DATA);
 static INT32 wmt_ctrl_crystal_triming_put(P_WMT_CTRL_DATA pWmtCtrlData);
 static INT32 wmt_ctrl_crystal_triming_get(P_WMT_CTRL_DATA pWmtCtrlData);
 static INT32 wmt_ctrl_hw_state_show(P_WMT_CTRL_DATA pWmtCtrlData);
@@ -145,7 +144,6 @@ static const WMT_CTRL_FUNC wmt_ctrl_func[] = {
 	[WMT_CTRL_RX_FLUSH] = wmt_ctrl_rx_flush,
 	[WMT_CTRL_GPS_SYNC_SET] = wmt_ctrl_gps_sync_set,
 	[WMT_CTRL_GPS_LNA_SET] = wmt_ctrl_gps_lna_set,
-	[WMT_CTRL_PATCH_SEARCH] = wmt_ctrl_patch_search,
 	[WMT_CTRL_CRYSTAL_TRIMING_GET] = wmt_ctrl_crystal_triming_get,
 	[WMT_CTRL_CRYSTAL_TRIMING_PUT] = wmt_ctrl_crystal_triming_put,
 	[WMT_CTRL_HW_STATE_DUMP] = wmt_ctrl_hw_state_show,
@@ -369,50 +367,6 @@ INT32 wmt_ctrl_hw_pwr_on(P_WMT_CTRL_DATA pWmtCtrlData)
 	return iret;
 }
 
-static INT32 wmt_ctrl_ul_cmd(P_DEV_WMT pWmtDev, const UINT8 *pCmdStr)
-{
-	INT32 waitRet = -1;
-	P_OSAL_SIGNAL pCmdSignal;
-	//P_OSAL_EVENT pCmdReq;
-
-	if (osal_test_and_set_bit(WMT_STAT_CMD, &pWmtDev->state)) {
-		WMT_WARN_FUNC("cmd buf is occupied by (%s)\n", pWmtDev->cCmd);
-		return -1;
-	}
-
-	/* indicate baud rate change to user space app */
-#if 0
-	INIT_COMPLETION(pWmtDev->cmd_comp);
-	pWmtDev->cmd_result = -1;
-	strncpy(pWmtDev->cCmd, pCmdStr, NAME_MAX);
-	pWmtDev->cCmd[NAME_MAX] = '\0';
-	wake_up_interruptible(&pWmtDev->cmd_wq);
-#endif
-
-	pCmdSignal = &pWmtDev->cmdResp;
-	osal_signal_init(pCmdSignal);
-	pCmdSignal->timeoutValue = 2000;
-	osal_strncpy(pWmtDev->cCmd, pCmdStr, NAME_MAX);
-	pWmtDev->cCmd[NAME_MAX] = '\0';
-
-	//pCmdReq = &pWmtDev->cmdReq;
-
-	osal_trigger_event(&pWmtDev->cmdReq);
-	WMT_DBG_FUNC("str(%s) request ok\n", pCmdStr);
-
-/* waitRet = wait_for_completion_interruptible_timeout(&pWmtDev->cmd_comp, msecs_to_jiffies(2000)); */
-	waitRet = osal_wait_for_signal_timeout(pCmdSignal);
-	WMT_LOUD_FUNC("wait signal iRet:%d\n", waitRet);
-	if (0 == waitRet) {
-		WMT_ERR_FUNC("wait signal timeout\n");
-		return -2;
-	}
-
-	WMT_DBG_FUNC("str(%s) result(%d)\n", pCmdStr, pWmtDev->cmdResult);
-
-	return pWmtDev->cmdResult;
-}
-
 INT32 wmt_ctrl_hw_rst(P_WMT_CTRL_DATA pWmtCtrlData)
 {
 	wmt_plat_pwr_ctrl(FUNC_RST);
@@ -483,21 +437,6 @@ INT32 wmt_ctrl_stp_open(P_WMT_CTRL_DATA pWmtCtrlData)
 	iRet = mtk_wcn_stp_lpbk_ctrl(1);
 #endif
 
-	return 0;
-}
-
-INT32 wmt_ctrl_patch_search(P_WMT_CTRL_DATA pWmtCtrlData)
-{
-	P_DEV_WMT pDev = &gDevWmt;	/* single instance */
-	INT32 iRet;
-	UINT8 cmdStr[NAME_MAX + 1] = { 0 };
-
-	osal_snprintf(cmdStr, NAME_MAX, "srh_patch");
-	iRet = wmt_ctrl_ul_cmd(pDev, cmdStr);
-	if (iRet) {
-		WMT_WARN_FUNC("wmt_ctrl_ul_cmd fail(%d)\n", iRet);
-		return -1;
-	}
 	return 0;
 }
 
@@ -692,7 +631,7 @@ INT32 wmt_ctrl_get_patch(P_WMT_CTRL_DATA pWmtCtrlData)
 	pFullPatchName = (PUINT8) pWmtCtrlData->au4CtrlData[1];
 	WMT_DBG_FUNC("BF get patch, pPatch(0x%08x)\n", pPatch);
 	if ((NULL != pFullPatchName)
-	    && (0 == wmt_dev_patch_get(pFullPatchName, &pPatch, BCNT_PATCH_BUF_HEADROOM))) {
+	    && (0 == wmt_dev_firmware_get((const char *)pFullPatchName, &pPatch, BCNT_PATCH_BUF_HEADROOM))) {
 		/*get full name patch success */
 		WMT_DBG_FUNC("get full patch name(%s) buf(0x%p) size(%d)\n",
 			     pFullPatchName, (pPatch)->data, (pPatch)->size);
@@ -705,7 +644,7 @@ INT32 wmt_ctrl_get_patch(P_WMT_CTRL_DATA pWmtCtrlData)
 
 	pDefPatchName = (PUINT8) pWmtCtrlData->au4CtrlData[0];
 	if ((NULL != pDefPatchName)
-	    && (0 == wmt_dev_patch_get(pDefPatchName, &pPatch, BCNT_PATCH_BUF_HEADROOM))) {
+	    && (0 == wmt_dev_firmware_get((const char *)pDefPatchName, &pPatch, BCNT_PATCH_BUF_HEADROOM))) {
 		WMT_DBG_FUNC("get def patch name(%s) buf(0x%p) size(%d)\n",
 			     pDefPatchName, (pPatch)->data, (pPatch)->size);
 		WMT_DBG_FUNC("AF get patch, pPatch(0x%08x)\n", pPatch);

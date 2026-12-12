@@ -697,6 +697,7 @@
 ********************************************************************************
 */
 #include <linux/sched/debug.h>
+#include <linux/firmware.h>
 #include "gl_os.h"
 #include "gl_wext.h"
 #include "precomp.h"
@@ -783,11 +784,6 @@ VOID kalHifAhbKalWakeLockTimeout(IN P_GLUE_INFO_T prGlueInfo)
 
 #if CFG_ENABLE_FW_DOWNLOAD
 
-static struct file *filp;
-static uid_t orgfsuid;
-static gid_t orgfsgid;
-//static mm_segment_t orgfs;
-
 /*----------------------------------------------------------------------------*/
 /*!
 * \brief This function is provided by GLUE Layer for internal driver stack to
@@ -802,78 +798,17 @@ static gid_t orgfsgid;
 /*----------------------------------------------------------------------------*/
 WLAN_STATUS kalFirmwareOpen(IN P_GLUE_INFO_T prGlueInfo)
 {
-	UINT_8 aucFilePath[50];
-
-	/* FIX ME: since we don't have hotplug script in the filesystem
-	 * , so the request_firmware() KAPI can not work properly
-	 */
-
-	/* save uid and gid used for filesystem access.
-	 * set user and group to 0(root) */
-	struct cred *cred = (struct cred *)get_current_cred();
-
-	orgfsuid = cred->fsuid.val;
-	orgfsgid = cred->fsgid.val;
-	cred->fsuid.val = cred->fsgid.val = 0;
+	int ret;
 
 	ASSERT(prGlueInfo);
 
-	//orgfs = get_fs();
-	//set_fs(get_ds());
-
-	/* open the fw file */
-#if defined(MT6620) & CFG_MULTI_ECOVER_SUPPORT
-	switch (mtk_wcn_wmt_hwver_get()) {
-	case WMTHWVER_MT6620_E1:
-	case WMTHWVER_MT6620_E2:
-	case WMTHWVER_MT6620_E3:
-	case WMTHWVER_MT6620_E4:
-	case WMTHWVER_MT6620_E5:
-		filp = filp_open("/etc/firmware/" CFG_FW_FILENAME, O_RDONLY, 0);
-		break;
-
-	case WMTHWVER_MT6620_E6:
-	default:
-		filp = filp_open("/etc/firmware/" CFG_FW_FILENAME "_E6", O_RDONLY, 0);
-		break;
+	ret = request_firmware(&prGlueInfo->prFw, CFG_FW_FILENAME, prGlueInfo->rHifInfo.Dev);
+	if (ret) {
+		DBGLOG(INIT, ERROR, "request_firmware(%s) failed: %d\n", CFG_FW_FILENAME, ret);
+		return WLAN_STATUS_FAILURE;
 	}
-#elif defined(MT6628)
-/* filp = filp_open("/etc/firmware/"CFG_FW_FILENAME"_MT6628", O_RDONLY, 0); */
-/* filp = filp_open("/etc/firmware/"CFG_FW_FILENAME"_MT6582", O_RDONLY, 0); */
-#if 0				/* new wifi ram code mechanism, waiting firmware ready, then we can enable these code */
-	kalMemZero(aucFilePath, sizeof(aucFilePath));
-	kalMemCopy(aucFilePath, "/etc/firmware/" CFG_FW_FILENAME "_AD", sizeof("/etc/firmware/" CFG_FW_FILENAME "_AD"));
-	filp = filp_open(aucFilePath, O_RDONLY, 0);
-	if (!IS_ERR(filp))
-		goto open_success;
-#endif
-	kalMemZero(aucFilePath, sizeof(aucFilePath));
-	kalMemCopy(aucFilePath, "/etc/firmware/" CFG_FW_FILENAME "_", strlen("/etc/firmware/" CFG_FW_FILENAME "_"));
-	glGetChipInfo(prGlueInfo, &aucFilePath[strlen("/etc/firmware/" CFG_FW_FILENAME "_")]);
 
-	DBGLOG(INIT, INFO, "open file: %s\n", aucFilePath);
-
-	filp = filp_open(aucFilePath, O_RDONLY, 0);
-#else
-	filp = filp_open("/etc/firmware/" CFG_FW_FILENAME, O_RDONLY, 0);
-#endif
-	if (IS_ERR(filp)) {
-		DBGLOG(INIT, ERROR, "Open FW image: %s failed\n", CFG_FW_FILENAME);
-		goto error_open;
-	}
-#if 0
-open_success:
-#endif
-	DBGLOG(INIT, TRACE, "Open FW image: %s done\n", CFG_FW_FILENAME);
 	return WLAN_STATUS_SUCCESS;
-
-error_open:
-	/* restore */
-	//set_fs(orgfs);
-	cred->fsuid.val = orgfsuid;
-	cred->fsgid.val = orgfsgid;
-	put_cred(cred);
-	return WLAN_STATUS_FAILURE;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -892,20 +827,9 @@ WLAN_STATUS kalFirmwareClose(IN P_GLUE_INFO_T prGlueInfo)
 {
 	ASSERT(prGlueInfo);
 
-	if ((filp != NULL) && !IS_ERR(filp)) {
-		/* close firmware file */
-		filp_close(filp, NULL);
-
-		/* restore */
-		//set_fs(orgfs);
-		{
-			struct cred *cred = (struct cred *)get_current_cred();
-
-			cred->fsuid.val = orgfsuid;
-			cred->fsgid.val = orgfsgid;
-			put_cred(cred);
-		}
-		filp = NULL;
+	if (prGlueInfo->prFw) {
+		release_firmware(prGlueInfo->prFw);
+		prGlueInfo->prFw = NULL;
 	}
 
 	return WLAN_STATUS_SUCCESS;
@@ -929,29 +853,12 @@ WLAN_STATUS kalFirmwareLoad(IN P_GLUE_INFO_T prGlueInfo, OUT PVOID prBuf, IN UIN
 	ASSERT(pu4Size);
 	ASSERT(prBuf);
 
-	/* l = filp->f_path.dentry->d_inode->i_size; */
-#if 0
-	/* the object must have a read method */
-	if ((filp == NULL) || IS_ERR(filp) || (filp->f_op == NULL) || (filp->f_op->read == NULL)) {
-		goto error_read;
-	} else {
-		filp->f_pos = u4Offset;
-		*pu4Size = filp->f_op->read(filp, prBuf, *pu4Size, &filp->f_pos);
-	}
-#else
-	/* the object must have a read method */
-	if ((filp == NULL) || IS_ERR(filp) || (filp->f_op == NULL) ) {
-		goto error_read;
-	} else {
-		filp->f_pos = u4Offset;
-		*pu4Size = kernel_read(filp, prBuf, *pu4Size, &filp->f_pos);
-	}
-#endif
+	if (!prGlueInfo->prFw || u4Offset > prGlueInfo->prFw->size ||
+	    *pu4Size > prGlueInfo->prFw->size - u4Offset)
+		return WLAN_STATUS_FAILURE;
 
+	memcpy(prBuf, prGlueInfo->prFw->data + u4Offset, *pu4Size);
 	return WLAN_STATUS_SUCCESS;
-
-error_read:
-	return WLAN_STATUS_FAILURE;
 }
 
 /*----------------------------------------------------------------------------*/
@@ -972,8 +879,10 @@ WLAN_STATUS kalFirmwareSize(IN P_GLUE_INFO_T prGlueInfo, OUT PUINT_32 pu4Size)
 	ASSERT(prGlueInfo);
 	ASSERT(pu4Size);
 
-	//*pu4Size = filp->f_path.dentry->d_inode->i_size;
-	*pu4Size = filp->f_op->llseek(filp, 0, 2);
+	if (!prGlueInfo->prFw || prGlueInfo->prFw->size > U32_MAX)
+		return WLAN_STATUS_FAILURE;
+
+	*pu4Size = prGlueInfo->prFw->size;
 
 	return WLAN_STATUS_SUCCESS;
 }
@@ -1009,10 +918,19 @@ PVOID kalFirmwareImageMapping(IN P_GLUE_INFO_T prGlueInfo, OUT PPVOID ppvMapFile
 		}
 
 		/* <2> Query firmare size */
-		kalFirmwareSize(prGlueInfo, &u4FwSize);
+		if (kalFirmwareSize(prGlueInfo, &u4FwSize) != WLAN_STATUS_SUCCESS || !u4FwSize) {
+			kalFirmwareClose(prGlueInfo);
+			DBGLOG(INIT, ERROR, "invalid firmware size\n");
+			break;
+		}
 		printk(KERN_ERR "%s firmware size %d\n", __FUNCTION__, u4FwSize);
 		/* <3> Use vmalloc for allocating large memory trunk */
 		prFwBuffer = vmalloc(ALIGN_4(u4FwSize));
+		if (!prFwBuffer) {
+			kalFirmwareClose(prGlueInfo);
+			DBGLOG(INIT, ERROR, "firmware buffer allocation failed\n");
+			break;
+		}
 		/* <4> Load image binary into buffer */
 		if (kalFirmwareLoad(prGlueInfo, prFwBuffer, 0, &u4FwSize) != WLAN_STATUS_SUCCESS) {
 			vfree(prFwBuffer);
