@@ -198,8 +198,7 @@ static int netdev_event(struct notifier_block *nb, unsigned long notification, v
 
 	/* <3> get the IPv4 address */
 	if (!prDev || !(prDev->ip_ptr) ||
-	    !((struct in_device *)(prDev->ip_ptr))->ifa_list ||
-	    !(&(((struct in_device *)(prDev->ip_ptr))->ifa_list->ifa_local))) {
+	    !((struct in_device *)(prDev->ip_ptr))->ifa_list) {
 		DBGLOG(REQ, INFO, "ip is not available.\n");
 		return NOTIFY_DONE;
 	}

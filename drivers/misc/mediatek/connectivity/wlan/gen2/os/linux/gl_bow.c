@@ -324,10 +324,6 @@ BOOLEAN glRegisterAmpc(IN P_GLUE_INFO_T prGlueInfo)
 	if ((kfifo_alloc((struct kfifo *)&(prGlueInfo->rBowInfo.rKfifo), GLUE_BOW_KFIFO_DEPTH, GFP_KERNEL)))
 		goto fail_kfifo_alloc;
 
-/* if(prGlueInfo->rBowInfo.prKfifo == NULL) */
-	if (&(prGlueInfo->rBowInfo.rKfifo) == NULL)
-		goto fail_kfifo_alloc;
-
 	/* 4. initialize cdev */
 	cdev_init(&(prGlueInfo->rBowInfo.cdev), &mt6620_ampc_fops);
 	/* prGlueInfo->rBowInfo.cdev.owner = THIS_MODULE; */

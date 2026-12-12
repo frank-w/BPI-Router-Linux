@@ -148,8 +148,7 @@ void p2pHandleSystemSuspend(void)
 
 	/* <3> get the IPv4 address */
 	if (!prDev || !(prDev->ip_ptr) ||
-	    !((struct in_device *)(prDev->ip_ptr))->ifa_list ||
-	    !(&(((struct in_device *)(prDev->ip_ptr))->ifa_list->ifa_local))) {
+	    !((struct in_device *)(prDev->ip_ptr))->ifa_list) {
 		DBGLOG(P2P, INFO, "ip is not available.\n");
 		return;
 	}
@@ -162,8 +161,7 @@ void p2pHandleSystemSuspend(void)
 #ifdef CONFIG_IPV6
 	/* <5> get the IPv6 address */
 	if (!prDev || !(prDev->ip6_ptr) ||
-	    !((struct in_device *)(prDev->ip6_ptr))->ifa_list ||
-	    !(&(((struct in_device *)(prDev->ip6_ptr))->ifa_list->ifa_local))) {
+	    !((struct in_device *)(prDev->ip6_ptr))->ifa_list) {
 		DBGLOG(P2P, INFO, "ipv6 is not available.\n");
 		return;
 	}
@@ -263,8 +261,7 @@ void p2pHandleSystemResume(void)
 
 	/* <3> get the IPv4 address */
 	if (!prDev || !(prDev->ip_ptr) ||
-	    !((struct in_device *)(prDev->ip_ptr))->ifa_list ||
-	    !(&(((struct in_device *)(prDev->ip_ptr))->ifa_list->ifa_local))) {
+	    !((struct in_device *)(prDev->ip_ptr))->ifa_list) {
 		DBGLOG(P2P, INFO, "ip is not available.\n");
 		return;
 	}
@@ -274,8 +271,7 @@ void p2pHandleSystemResume(void)
 #ifdef CONFIG_IPV6
 	/* <5> get the IPv6 address */
 	if (!prDev || !(prDev->ip6_ptr) ||
-	    !((struct in_device *)(prDev->ip6_ptr))->ifa_list ||
-	    !(&(((struct in_device *)(prDev->ip6_ptr))->ifa_list->ifa_local))) {
+	    !((struct in_device *)(prDev->ip6_ptr))->ifa_list) {
 		DBGLOG(P2P, INFO, "ipv6 is not available.\n");
 		return;
 	}

@@ -1666,12 +1666,10 @@ p2pFuncValidateAuth(IN P_ADAPTER_T prAdapter,
 			break;
 		}
 		/* Hotspot Blacklist */
-		if (prAuthFrame->aucSrcAddr) {
-			if (kalP2PCmpBlackList(prAdapter->prGlueInfo, prAuthFrame->aucSrcAddr)) {
-				fgReplyAuth = TRUE;
-				*pu2StatusCode = STATUS_CODE_ASSOC_DENIED_OUTSIDE_STANDARD;
-				return fgReplyAuth;
-			}
+		if (kalP2PCmpBlackList(prAdapter->prGlueInfo, prAuthFrame->aucSrcAddr)) {
+			fgReplyAuth = TRUE;
+			*pu2StatusCode = STATUS_CODE_ASSOC_DENIED_OUTSIDE_STANDARD;
+			return fgReplyAuth;
 		}
 
 		/* prStaRec->eStaType = STA_TYPE_INFRA_CLIENT; */

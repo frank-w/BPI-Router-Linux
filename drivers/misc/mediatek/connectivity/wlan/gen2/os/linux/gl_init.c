@@ -2559,8 +2559,7 @@ void wlanHandleSystemSuspend(void)
 	kalPerMonDisable(prGlueInfo);
 
 	if (!prDev || !(prDev->ip_ptr) ||
-	    !((struct in_device *)(prDev->ip_ptr))->ifa_list ||
-	    !(&(((struct in_device *)(prDev->ip_ptr))->ifa_list->ifa_local))) {
+	    !((struct in_device *)(prDev->ip_ptr))->ifa_list) {
 		goto notify_suspend;
 	}
 	kalMemCopy(ip, &(((struct in_device *)(prDev->ip_ptr))->ifa_list->ifa_local), sizeof(ip));
@@ -2570,8 +2569,7 @@ void wlanHandleSystemSuspend(void)
 		u4NumIPv4++;
 #ifdef CONFIG_IPV6
 	if (!prDev || !(prDev->ip6_ptr) ||
-	    !((struct in_device *)(prDev->ip6_ptr))->ifa_list ||
-	    !(&(((struct in_device *)(prDev->ip6_ptr))->ifa_list->ifa_local))) {
+	    !((struct in_device *)(prDev->ip6_ptr))->ifa_list) {
 		goto notify_suspend;
 	}
 	kalMemCopy(ip6, &(((struct in_device *)(prDev->ip6_ptr))->ifa_list->ifa_local), sizeof(ip6));
@@ -2682,8 +2680,7 @@ void wlanHandleSystemResume(void)
 
 	/* <2> get the IPv4 address */
 	if (!(prDev->ip_ptr) ||
-	    !((struct in_device *)(prDev->ip_ptr))->ifa_list ||
-	    !(&(((struct in_device *)(prDev->ip_ptr))->ifa_list->ifa_local))) {
+	    !((struct in_device *)(prDev->ip_ptr))->ifa_list) {
 		goto notify_resume;
 	}
 	/* <4> copy the IPv4 address */
@@ -2692,8 +2689,7 @@ void wlanHandleSystemResume(void)
 #ifdef CONFIG_IPV6
 	/* <5> get the IPv6 address */
 	if (!prDev || !(prDev->ip6_ptr) ||
-	    !((struct in_device *)(prDev->ip6_ptr))->ifa_list ||
-	    !(&(((struct in_device *)(prDev->ip6_ptr))->ifa_list->ifa_local))) {
+	    !((struct in_device *)(prDev->ip6_ptr))->ifa_list) {
 		goto notify_resume;
 	}
 	/* <6> copy the IPv6 address */
