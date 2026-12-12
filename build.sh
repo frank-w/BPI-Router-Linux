@@ -999,6 +999,15 @@ function prepare_SD {
 		mkdir -p $SD/BPI-ROOT/lib/firmware/mediatek
 		cp utils/firmware/mediatek/mt7622* $SD/BPI-ROOT/lib/firmware/mediatek/
 	fi
+
+	if [[ "$board" == "bpi-r2" ]];then
+		fwdir="$SD/BPI-ROOT/lib/firmware/mediatek/mt7623"
+		mkdir -p "$fwdir" "$SD/BPI-ROOT/etc/firmware/nvram"
+		cp utils/firmware/mediatek/mt7623/ROMv2_lm_patch_1_0_hdr.bin "$fwdir/"
+		cp utils/firmware/mediatek/mt7623/ROMv2_lm_patch_1_1_hdr.bin "$fwdir/"
+		cp utils/firmware/mediatek/mt7623/WIFI_RAM_CODE_7623 "$fwdir/"
+		cp utils/firmware/mediatek/mt7623/nvram/WIFI "$SD/BPI-ROOT/etc/firmware/nvram/"
+	fi
 }
 
 function installchoice
