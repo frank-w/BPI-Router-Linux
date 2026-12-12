@@ -805,6 +805,11 @@ static int BT_init(void)
 	dev_t dev = MKDEV(BT_major, 0);
 	INT32 alloc_ret = 0;
 	INT32 cdev_err = 0;
+	INT32 ret;
+
+	ret = mtk_wcn_soc_common_drv_init();
+	if (ret)
+		return ret;
 
 	/* Static allocate char device */
 	alloc_ret = register_chrdev_region(dev, 1, BT_DRIVER_NAME);

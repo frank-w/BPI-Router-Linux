@@ -1,0 +1,66 @@
+# WMT firmware and utilities
+
+## MT7623 kernel-managed WMT (6.1 migration)
+
+The MT7623 combo driver in the `6.1-mtk-combo` worktree loads the WMT patches
+and WLAN RAM firmware from the kernel. Do not start `wmt_loader` or
+`stp_uart_launcher`, and do not use `/dev/wmtWifi` to switch the radio on.
+
+Place the files in the root filesystem at these exact paths:
+
+```text
+/lib/firmware/mediatek/mt7623/ROMv2_lm_patch_1_0_hdr.bin
+/lib/firmware/mediatek/mt7623/ROMv2_lm_patch_1_1_hdr.bin
+/lib/firmware/mediatek/mt7623/WIFI_RAM_CODE_7623
+/etc/firmware/nvram/WIFI
+/system/etc/firmware/WMT_SOC.cfg
+```
+
+The first three files are in this directory's `firmware/` folder; the NVRAM
+file is in `firmware/nvram/WIFI`, and the WMT configuration is
+`config/WMT_SOC.cfg`. In the 6.1 kernel worktree, stage the firmware files in
+`utils/firmware/mediatek/mt7623/` (including `nvram/WIFI`) before building.
+Its `build.sh` installs them into the `/lib/firmware` and `/etc/firmware`
+locations above. Copy `config/WMT_SOC.cfg` to
+`/system/etc/firmware/WMT_SOC.cfg` separately.
+
+Load the WLAN module after the root filesystem and firmware are available:
+
+```sh
+modprobe wlan_gen2
+```
+
+The driver powers WMT on when it initializes and powers Wi-Fi off when it is
+removed. The `wlan0` interface is used for station mode; `ap0` is available
+for an access point. Configure the mode through the standard cfg80211 tools:
+
+### Station mode
+
+Configure the network in `/etc/wpa_supplicant/wpa_supplicant.conf`, then run:
+
+```sh
+ip link set wlan0 up
+wpa_supplicant -B -i wlan0 -D nl80211 \
+    -c /etc/wpa_supplicant/wpa_supplicant.conf
+udhcpc -i wlan0
+```
+
+Use the system's network manager or DHCP client instead if it already manages
+`wlan0`.
+
+### Access point mode
+
+Set `interface=ap0` and `driver=nl80211` in the hostapd configuration, then
+start hostapd:
+
+```sh
+hostapd -B /etc/hostapd/hostapd.conf
+```
+
+Configure the AP's address and DHCP service separately using the system's
+network tools.
+
+The `src/wmt_loader`, `src/stp_uart_launcher`, and `src/wmt_loopback` programs
+are retained here for legacy setups; they are not part of the MT7623 6.1
+startup sequence.
+
