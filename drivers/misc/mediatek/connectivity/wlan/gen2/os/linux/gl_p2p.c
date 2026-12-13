@@ -1113,7 +1113,9 @@ printk(KERN_ALERT "DEBUG: Passed %s %d,devname: %s\n",__FUNCTION__,__LINE__,prGl
 	if (register_netdev(prGlueInfo->prP2PInfo->prDevHandler) < 0) {
 		DBGLOG(P2P, WARN, "unable to register netdevice for p2p\n");
 
-		free_netdev(prGlueInfo->prP2PInfo->prDevHandler);
+		GLUE_ACQUIRE_SPIN_LOCK(prGlueInfo, SPIN_LOCK_NET_DEV);
+		prGlueInfo->prAdapter->rP2PNetRegState = ENUM_NET_REG_STATE_UNREGISTERED;
+		GLUE_RELEASE_SPIN_LOCK(prGlueInfo, SPIN_LOCK_NET_DEV);
 
 		ret = FALSE;
 	} else {
@@ -1366,6 +1368,7 @@ BOOLEAN glRegisterP2P(P_GLUE_INFO_T prGlueInfo, const char *prDevName, BOOLEAN f
 	    alloc_netdev_mq(sizeof(P_GLUE_INFO_T), prDevName, NET_NAME_PREDICTABLE, ether_setup, CFG_MAX_TXQ_NUM);
 	if (!prDevHandler) {
 		DBGLOG(P2P, ERROR, "unable to allocate netdevice for p2p\n");
+		p2PFreeInfo(prGlueInfo);
 		return FALSE;
 	}
 	prGlueInfo->prP2PInfo->prDevHandler = prDevHandler;
