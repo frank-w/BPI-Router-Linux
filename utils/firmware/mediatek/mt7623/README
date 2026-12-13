@@ -30,6 +30,9 @@ Load the WLAN module after the root filesystem and firmware are available:
 modprobe wlan_gen2
 ```
 
+On MT7623, `wlan_gen2` configures the WMT HIF for BTIF full mode before
+powering on Wi-Fi; no userspace HIF setup is needed.
+
 The driver powers WMT on when it initializes and powers Wi-Fi off when it is
 removed. The `wlan0` interface is used for station mode; `ap0` is available
 for an access point. Configure the mode through the standard cfg80211 tools:
