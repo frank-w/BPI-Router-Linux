@@ -24,8 +24,18 @@
 #define BTIF_USER_ID "btif_driver"
 
 static spinlock_t g_clk_cg_spinlock;	/*BTIF clock's spinlock */
+#if !defined(CONFIG_MTK_CLKMGR)
+static bool g_btif_clocks_prepared;
+#endif
 
 /*-----------------------------BTIF Module Clock and Power Control Defination------------------*/
+
+#if !defined(CONFIG_MTK_CLKMGR)
+bool hal_btif_clocks_prepared(void)
+{
+	return READ_ONCE(g_btif_clocks_prepared);
+}
+#endif
 
 MTK_BTIF_IRQ_STR mtk_btif_irq = {
 	.name = "mtk btif irq",
@@ -274,33 +284,37 @@ P_MTK_BTIF_INFO_STR hal_btif_info_get(void)
 #if !defined(CONFIG_MTK_CLKMGR)
 int hal_btif_clk_get_and_prepare(struct platform_device *pdev)
 {
-		int i_ret = -1;
+	int i_ret;
 
-		clk_btif = devm_clk_get(&pdev->dev, "main");
-		if (IS_ERR(clk_btif)) {
-			BTIF_ERR_FUNC("[CCF]cannot get clk_btif clock.\n");
-			return PTR_ERR(clk_btif);
-		}
-		BTIF_ERR_FUNC("[CCF]clk_btif=%p\n", clk_btif);
-		clk_btif_apdma = devm_clk_get(&pdev->dev, "apdmac");
-		if (IS_ERR(clk_btif_apdma)) {
-			BTIF_ERR_FUNC("[CCF]cannot get clk_btif_apdma clock.\n");
-			return PTR_ERR(clk_btif_apdma);
-		}
-		BTIF_ERR_FUNC("[CCF]clk_btif_apdma=%p\n", clk_btif_apdma);
+	g_btif_clocks_prepared = false;
+	clk_btif = devm_clk_get(&pdev->dev, "main");
+	if (IS_ERR(clk_btif)) {
+		BTIF_ERR_FUNC("[CCF]cannot get clk_btif clock.\n");
+		return PTR_ERR(clk_btif);
+	}
+	BTIF_ERR_FUNC("[CCF]clk_btif=%p\n", clk_btif);
+	clk_btif_apdma = devm_clk_get(&pdev->dev, "apdmac");
+	if (IS_ERR(clk_btif_apdma)) {
+		BTIF_ERR_FUNC("[CCF]cannot get clk_btif_apdma clock.\n");
+		return PTR_ERR(clk_btif_apdma);
+	}
+	BTIF_ERR_FUNC("[CCF]clk_btif_apdma=%p\n", clk_btif_apdma);
 
-		i_ret = clk_prepare(clk_btif);
-		if (i_ret != 0) {
-			BTIF_ERR_FUNC("clk_prepare clk_btif failed! ret:%d\n", i_ret);
-			return i_ret;
-		}
-
-		i_ret = clk_prepare(clk_btif_apdma);
-		if (i_ret != 0) {
-			BTIF_ERR_FUNC("clk_prepare clk_btif_apdma failed! ret:%d\n", i_ret);
-			return i_ret;
-		}
+	i_ret = clk_prepare(clk_btif);
+	if (i_ret) {
+		BTIF_ERR_FUNC("clk_prepare clk_btif failed! ret:%d\n", i_ret);
 		return i_ret;
+	}
+
+	i_ret = clk_prepare(clk_btif_apdma);
+	if (i_ret) {
+		BTIF_ERR_FUNC("clk_prepare clk_btif_apdma failed! ret:%d\n", i_ret);
+		clk_unprepare(clk_btif);
+		return i_ret;
+	}
+
+	g_btif_clocks_prepared = true;
+	return 0;
 }
 /*****************************************************************************
 * FUNCTION
@@ -314,8 +328,11 @@ int hal_btif_clk_get_and_prepare(struct platform_device *pdev)
 *****************************************************************************/
 int hal_btif_clk_unprepare(void)
 {
-	clk_unprepare(clk_btif);
-	clk_unprepare(clk_btif_apdma);
+	if (g_btif_clocks_prepared) {
+		g_btif_clocks_prepared = false;
+		clk_unprepare(clk_btif);
+		clk_unprepare(clk_btif_apdma);
+	}
 	return 0;
 }
 #endif
@@ -335,6 +352,11 @@ int hal_btif_clk_ctrl(P_MTK_BTIF_INFO_STR p_btif, ENUM_CLOCK_CTRL flag)
 /*according to Artis's comment, clock of DMA and BTIF is default off, so we assume it to be off by default*/
 	int i_ret = 0;
 	unsigned long irq_flag = 0;
+
+#if !defined(CONFIG_MTK_CLKMGR) && MTK_BTIF_ENABLE_CLK_CTL
+	if (!hal_btif_clocks_prepared())
+		return -ENODEV;
+#endif
 
 #if MTK_BTIF_ENABLE_CLK_REF_COUNTER
 	static atomic_t s_clk_ref = ATOMIC_INIT(0);

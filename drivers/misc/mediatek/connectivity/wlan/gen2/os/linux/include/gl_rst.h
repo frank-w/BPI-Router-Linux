@@ -94,6 +94,7 @@ extern int mtk_wcn_wmt_msgcb_unreg(ENUM_WMTDRV_TYPE_T eType);
 #endif
 extern MTK_WCN_BOOL mtk_wcn_wmt_func_on(ENUM_WMTDRV_TYPE_T type);
 extern MTK_WCN_BOOL mtk_wcn_wmt_func_off(ENUM_WMTDRV_TYPE_T type);
+extern INT_32 mtk_wcn_wmt_set_btif_hif(void);
 extern int mtk_wcn_soc_common_drv_init(void);
 extern MTK_WCN_BOOL mtk_wcn_wmt_assert(ENUM_WMTDRV_TYPE_T type, UINT32 reason);
 extern BOOLEAN mtk_wcn_set_connsys_power_off_flag(BOOLEAN value);
