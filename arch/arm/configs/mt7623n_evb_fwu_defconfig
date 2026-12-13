@@ -732,3 +732,6 @@ CONFIG_POWER_RESET_MT6397_RTC=y
 
 #activate KASLR
 CONFIG_RANDOMIZE_BASE=y
+
+CONFIG_EXTRA_FIRMWARE="mediatek/mt7623/ROMv2_lm_patch_1_0_hdr.bin mediatek/mt7623/ROMv2_lm_patch_1_1_hdr.bin mediatek/mt7623/WIFI_RAM_CODE_7623"
+CONFIG_EXTRA_FIRMWARE_DIR="utils/firmware"
