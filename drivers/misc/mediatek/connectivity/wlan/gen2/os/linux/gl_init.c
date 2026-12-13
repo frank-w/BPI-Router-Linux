@@ -3106,6 +3106,8 @@ bailout:
 			eFailReason = NET_REGISTER_FAIL;
 			break;
 		}
+		DBGLOG(INIT, INFO, "registered interface %s (ifindex %d)\n",
+		       prWdev->netdev->name, prWdev->netdev->ifindex);
 
 		wlanRegisterNotifier();
 		/* 4 <6> Initialize /proc filesystem */
@@ -3213,7 +3215,7 @@ bailout:
 		/*Init performance monitor structure */
 		kalPerMonInit(prGlueInfo);
 		/* probe ok */
-		DBGLOG(INIT, TRACE, "wlanProbe ok\n");
+		DBGLOG(INIT, INFO, "wlanProbe ok: %s\n", prWdev->netdev->name);
 	} else {
 		/* we don't care the return value of mtk_wcn_set_connsys_power_off_flag,
 		 * because even this function returns
@@ -3221,7 +3223,8 @@ bailout:
 		if (g_IsNeedDoChipReset)
 			mtk_wcn_set_connsys_power_off_flag(0);
 		/* probe failed */
-		DBGLOG(INIT, ERROR, "wlanProbe failed\n");
+		DBGLOG(INIT, ERROR, "wlanProbe failed at stage %d: status %d\n",
+		       eFailReason, i4Status);
 	}
 
 	return i4Status;
@@ -3444,6 +3447,7 @@ static int initWlan(void)
 		DBGLOG(INIT, ERROR, "WMT common driver init failed: %d\n", ret);
 		return ret;
 	}
+	DBGLOG(INIT, INFO, "WMT common driver initialized\n");
 
 	/* memory pre-allocation */
 	kalInitIOBuffer();
@@ -3452,9 +3456,11 @@ static int initWlan(void)
 	ret = ((glRegisterBus(wlanProbe, wlanRemove) == WLAN_STATUS_SUCCESS) ? 0 : -EIO);
 
 	if (ret == -EIO) {
+		DBGLOG(INIT, ERROR, "WLAN bus registration failed\n");
 		kalUninitIOBuffer();
 		return ret;
 	}
+	DBGLOG(INIT, INFO, "WLAN bus registered; powering on Wi-Fi\n");
 #if (CFG_CHIP_RESET_SUPPORT)
 	glResetInit();
 #endif
@@ -3469,6 +3475,7 @@ static int initWlan(void)
 		return -EIO;
 	}
 	fgWmtWifiEnabled = true;
+	DBGLOG(INIT, INFO, "WMT Wi-Fi function is on\n");
 
 	/* Set the initial DEBUG CLASS of each module */
 	return ret;

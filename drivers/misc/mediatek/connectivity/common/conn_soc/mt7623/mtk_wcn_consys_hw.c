@@ -185,6 +185,7 @@ set_pin_exit:
 	}
 	my_pdev = pdev;
 	pm_runtime_enable(&pdev->dev);
+	dev_info(&pdev->dev, "CONSYS probe completed\n");
 	return 0;
 }
 
@@ -243,6 +244,9 @@ INT32 mtk_wcn_consys_hw_reg_ctrl(UINT32 on, UINT32 co_clock_type)
 		return -ENODEV;
 	}
 
+	dev_info(&my_pdev->dev, "CONSYS power %s sequence started\n",
+		 on ? "on" : "off");
+
 	if (on) {
 		WMT_PLAT_DBG_FUNC("++\n");
 		/*need PMIC driver provide new API protocol */
@@ -288,6 +292,7 @@ INT32 mtk_wcn_consys_hw_reg_ctrl(UINT32 on, UINT32 co_clock_type)
 			WMT_PLAT_ERR_FUNC("CONSYS reset failed: %d\n", ret);
 			return ret;
 		}
+		dev_info(&my_pdev->dev, "CONSYS reset completed\n");
 		mtk_wcn_consys_power_on();
 		/*11.26M is ready now, delay 10us for mem_pd de-assert */
 		udelay(10);
@@ -313,6 +318,9 @@ INT32 mtk_wcn_consys_hw_reg_ctrl(UINT32 on, UINT32 co_clock_type)
 
 		if ((0 == retry) || (0 == consysHwChipId))
 			WMT_PLAT_ERR_FUNC("Maybe has a consys power on issue,(0x%08x)\n", consysHwChipId);
+		else
+			dev_info(&my_pdev->dev, "CONSYS chip ID: 0x%08x\n",
+				 consysHwChipId);
 
 		msleep(40);
 

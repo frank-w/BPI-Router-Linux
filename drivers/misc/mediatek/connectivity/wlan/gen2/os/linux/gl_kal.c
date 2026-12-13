@@ -808,6 +808,9 @@ WLAN_STATUS kalFirmwareOpen(IN P_GLUE_INFO_T prGlueInfo)
 		return WLAN_STATUS_FAILURE;
 	}
 
+	DBGLOG(INIT, INFO, "loaded Wi-Fi firmware %s (%zu bytes)\n",
+	       CFG_FW_FILENAME, prGlueInfo->prFw->size);
+
 	return WLAN_STATUS_SUCCESS;
 }
 

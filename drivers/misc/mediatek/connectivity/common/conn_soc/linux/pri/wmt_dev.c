@@ -1678,6 +1678,9 @@ INT32 wmt_dev_patch_info_prepare(VOID)
 		if (ret)
 			goto error;
 
+		pr_info("[WMT-FW] loaded %s (%zu bytes)\n",
+			patch_names[i], patch->size);
+
 		if (patch->size < 28) {
 			ret = -EINVAL;
 			WMT_ERR_FUNC("patch %s is too short\n", patch_names[i]);
@@ -1711,12 +1714,15 @@ INT32 wmt_dev_patch_info_prepare(VOID)
 		info->addRess[3] = patch->data[27];
 		strscpy(info->patchName, patch_names[i], sizeof(info->patchName));
 		sequence_seen[sequence - 1] = true;
+		pr_info("[WMT-FW] validated %s as patch %u/%u\n",
+			patch_names[i], sequence, patch_count);
 		wmt_dev_patch_put(&patch);
 	}
 
 	pPatchInfo = patch_info;
 	wmt_lib_set_patch_num(ARRAY_SIZE(patch_names));
 	wmt_lib_set_patch_info(pPatchInfo);
+	pr_info("[WMT-FW] prepared %zu patch files\n", ARRAY_SIZE(patch_names));
 	return 0;
 
 error:
