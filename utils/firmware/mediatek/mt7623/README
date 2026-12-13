@@ -28,6 +28,12 @@ Load the WLAN module after the root filesystem and firmware are available:
 
 ```sh
 modprobe wlan_gen2
+
+#create ap0 device
+iwpriv wlan0 set_p2p_mode 1 1 &
+
+#then configure ip and start hostapd like it was done in wifi.sh before
+
 ```
 
 On MT7623, `wlan_gen2` configures the WMT HIF for BTIF full mode before
