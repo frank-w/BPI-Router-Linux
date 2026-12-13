@@ -2018,6 +2018,44 @@ unsigned int WMT_poll(struct file *filp, poll_table *wait)
 	return mask;
 }
 
+static INT32 wmt_dev_set_hif(unsigned long hifconf)
+{
+	P_OSAL_OP pOp;
+	P_OSAL_SIGNAL pSignal;
+	P_WMT_HIF_CONF pHif;
+	MTK_WCN_BOOL bRet;
+	INT32 iRet;
+
+	iRet = wmt_lib_set_hif(hifconf);
+	if (iRet) {
+		WMT_ERR_FUNC("wmt_lib_set_hif failed: %d\n", iRet);
+		return iRet;
+	}
+
+	pOp = wmt_lib_get_free_op();
+	if (!pOp) {
+		WMT_ERR_FUNC("get_free_op failed\n");
+		return -ENOMEM;
+	}
+
+	pSignal = &pOp->signal;
+	pOp->op.opId = WMT_OPID_HIF_CONF;
+	pHif = wmt_lib_get_hif();
+	osal_memcpy(&pOp->op.au4OpData[0], pHif, sizeof(WMT_HIF_CONF));
+	pOp->op.u4InfoBit = WMT_OP_HIF_BIT;
+	pSignal->timeoutValue = 0;
+
+	bRet = wmt_lib_put_act_op(pOp);
+	WMT_DBG_FUNC("WMT_OPID_HIF_CONF result(%d)\n", bRet);
+	return bRet == MTK_WCN_BOOL_FALSE ? -EFAULT : 0;
+}
+
+INT32 mtk_wcn_wmt_set_btif_hif(void)
+{
+	return wmt_dev_set_hif(STP_BTIF_FULL | (WMT_FM_COMM << 4));
+}
+EXPORT_SYMBOL(mtk_wcn_wmt_set_btif_hif);
+
 /* INT32 WMT_ioctl(struct inode *inode, struct file *filp, UINT32 cmd, unsigned long arg) */
 long WMT_unlocked_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 {
@@ -2047,39 +2085,7 @@ long WMT_unlocked_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		break;
 
 	case WMT_IOCTL_SET_STP_MODE:	/* stp/hif/fm mode */
-
-		/* set hif conf */
-		do {
-			P_OSAL_OP pOp;
-			MTK_WCN_BOOL bRet;
-			P_OSAL_SIGNAL pSignal = NULL;
-			P_WMT_HIF_CONF pHif = NULL;
-
-			iRet = wmt_lib_set_hif(arg);
-			if (0 != iRet) {
-				WMT_INFO_FUNC("wmt_lib_set_hif fail\n");
-				break;
-			}
-
-			pOp = wmt_lib_get_free_op();
-			if (!pOp) {
-				WMT_INFO_FUNC("get_free_lxop fail\n");
-				break;
-			}
-			pSignal = &pOp->signal;
-			pOp->op.opId = WMT_OPID_HIF_CONF;
-
-			pHif = wmt_lib_get_hif();
-
-			osal_memcpy(&pOp->op.au4OpData[0], pHif, sizeof(WMT_HIF_CONF));
-			pOp->op.u4InfoBit = WMT_OP_HIF_BIT;
-			pSignal->timeoutValue = 0;
-
-			bRet = wmt_lib_put_act_op(pOp);
-			WMT_DBG_FUNC("WMT_OPID_HIF_CONF result(%d)\n", bRet);
-			iRet = (MTK_WCN_BOOL_FALSE == bRet) ? -EFAULT : 0;
-		} while (0);
-
+		iRet = wmt_dev_set_hif(arg);
 		break;
 
 	case WMT_IOCTL_FUNC_ONOFF_CTRL:	/* test turn on/off func */

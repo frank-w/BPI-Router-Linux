@@ -20,6 +20,7 @@
 #define DFT_TAG "MTK-BTIF-DMA"
 
 #include "btif_dma_priv.h"
+#include "btif_pub.h"
 
 #define DMA_USER_ID "btif_driver"
 
@@ -157,19 +158,20 @@ static void hal_dma_set_default_setting(ENUM_DMA_DIR dma_dir)
 {
 	struct device_node *node = NULL;
 	unsigned int irq_info[3] = {0, 0, 0};
-	unsigned int phy_base;
 
 	if (dma_dir == DMA_DIR_RX) {
 		node = of_find_compatible_node(NULL, NULL, "mediatek,btif_rx");
-		if (node) {
-			mtk_btif_rx_dma.p_irq->irq_id = irq_of_parse_and_map(node, 0);
-			/*fixme, be compitable arch 64bits*/
-			mtk_btif_rx_dma.base = (unsigned long)of_iomap(node, 0);
-			BTIF_INFO_FUNC("get rx_dma irq(%d),register base(0x%lx)\n",
-				mtk_btif_rx_dma.p_irq->irq_id, mtk_btif_rx_dma.base);
-		} else {
+		if (!node) {
 			BTIF_ERR_FUNC("get rx_dma device node fail\n");
+			return;
 		}
+
+		mtk_btif_rx_dma.p_irq->irq_id = irq_of_parse_and_map(node, 0);
+		/*fixme, be compitable arch 64bits*/
+		mtk_btif_rx_dma.base = (unsigned long)of_iomap(node, 0);
+		BTIF_INFO_FUNC("get rx_dma irq(%d),register base(0x%lx)\n",
+			mtk_btif_rx_dma.p_irq->irq_id, mtk_btif_rx_dma.base);
+
 		/* get the interrupt line behaviour */
 		if (of_property_read_u32_array(node, "interrupts", irq_info, ARRAY_SIZE(irq_info))) {
 			BTIF_ERR_FUNC("get interrupt flag from DTS fail\n");
@@ -178,24 +180,20 @@ static void hal_dma_set_default_setting(ENUM_DMA_DIR dma_dir)
 			BTIF_INFO_FUNC("get interrupt flag(0x%x)\n",
 				mtk_btif_rx_dma.p_irq->irq_flags);
 		}
-		if (of_property_read_u32_index(node, "reg", 1, &phy_base)) {
-			BTIF_ERR_FUNC("get register phy base from DTS fail,dma_dir(%d)\n",
-					dma_dir);
-		} else {
-			BTIF_INFO_FUNC("get register phy base dma_dir(%d)(0x%x)\n",
-					dma_dir, (unsigned int)phy_base);
-		}
+		of_node_put(node);
 	} else if (dma_dir == DMA_DIR_TX) {
 		node = of_find_compatible_node(NULL, NULL, "mediatek,btif_tx");
-		if (node) {
-			mtk_btif_tx_dma.p_irq->irq_id = irq_of_parse_and_map(node, 0);
-			/*fixme, be compitable arch 64bits*/
-			mtk_btif_tx_dma.base = (unsigned long)of_iomap(node, 0);
-			BTIF_INFO_FUNC("get tx_dma irq(%d),register base(0x%lx)\n",
-				mtk_btif_tx_dma.p_irq->irq_id, mtk_btif_tx_dma.base);
-		} else {
+		if (!node) {
 			BTIF_ERR_FUNC("get tx_dma device node fail\n");
+			return;
 		}
+
+		mtk_btif_tx_dma.p_irq->irq_id = irq_of_parse_and_map(node, 0);
+		/*fixme, be compitable arch 64bits*/
+		mtk_btif_tx_dma.base = (unsigned long)of_iomap(node, 0);
+		BTIF_INFO_FUNC("get tx_dma irq(%d),register base(0x%lx)\n",
+			mtk_btif_tx_dma.p_irq->irq_id, mtk_btif_tx_dma.base);
+
 		/* get the interrupt line behaviour */
 		if (of_property_read_u32_array(node, "interrupts", irq_info, ARRAY_SIZE(irq_info))) {
 			BTIF_ERR_FUNC("get interrupt flag from DTS fail\n");
@@ -205,13 +203,7 @@ static void hal_dma_set_default_setting(ENUM_DMA_DIR dma_dir)
 				mtk_btif_tx_dma.p_irq->irq_flags);
 		}
 
-		if (of_property_read_u32_index(node, "reg", 1, &phy_base)) {
-			BTIF_ERR_FUNC("get register phy base from DTS fail,dma_dir(%d)\n",
-				dma_dir);
-		} else {
-			BTIF_INFO_FUNC("get register phy base dma_dir(%d)(0x%x)\n",
-					dma_dir, (unsigned int)phy_base);
-		}
+		of_node_put(node);
 	}
 
 }
@@ -265,6 +257,11 @@ int hal_btif_dma_clk_ctrl(P_MTK_DMA_INFO_STR p_dma_info, ENUM_CLOCK_CTRL flag)
 /*according to Artis's comment, clock of DMA and BTIF is default off, so we assume it to be off by default*/
 	int i_ret = 0;
 	unsigned long irq_flag = 0;
+
+#if !defined(CONFIG_MTK_CLKMGR) && MTK_BTIF_ENABLE_CLK_CTL
+	if (!hal_btif_clocks_prepared())
+		return -ENODEV;
+#endif
 
 #if MTK_BTIF_ENABLE_CLK_REF_COUNTER
 	static atomic_t s_clk_ref = ATOMIC_INIT(0);
@@ -391,12 +388,19 @@ int hal_btif_dma_clk_ctrl(P_MTK_DMA_INFO_STR p_dma_info, ENUM_CLOCK_CTRL flag)
 int hal_btif_dma_hw_init(P_MTK_DMA_INFO_STR p_dma_info)
 {
 	unsigned int dat = 0;
-	unsigned long base = p_dma_info->base;
 	unsigned long addr_h = 0;
-	P_DMA_VFIFO p_vfifo = p_dma_info->p_vfifo;
-	P_MTK_BTIF_DMA_VFIFO p_mtk_dma_vfifo = container_of(p_vfifo,
-							    MTK_BTIF_DMA_VFIFO,
-							    vfifo);
+	unsigned long base;
+	P_DMA_VFIFO p_vfifo;
+	P_MTK_BTIF_DMA_VFIFO p_mtk_dma_vfifo;
+
+	if (!p_dma_info || !p_dma_info->base || !p_dma_info->p_vfifo) {
+		BTIF_ERR_FUNC("BTIF DMA registers or FIFO are unavailable\n");
+		return -ENODEV;
+	}
+
+	base = p_dma_info->base;
+	p_vfifo = p_dma_info->p_vfifo;
+	p_mtk_dma_vfifo = container_of(p_vfifo, MTK_BTIF_DMA_VFIFO, vfifo);
 
 	if (p_dma_info->dir == DMA_DIR_RX) {
 		/*Rx DMA*/

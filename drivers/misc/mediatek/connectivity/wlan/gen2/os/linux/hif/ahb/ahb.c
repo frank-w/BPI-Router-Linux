@@ -893,7 +893,8 @@ kalDevPortRead(IN P_GLUE_INFO_T GlueInfo, IN UINT_16 Port, IN UINT_32 Size, OUT 
 	/* Read */
 #if (CONF_MTK_AHB_DMA == 1)
 	if ((HifInfo->fgDmaEnable == TRUE) && (HifInfo->DmaOps != NULL)
-		&& ((Port == MCR_WRDR0) || (Port == MCR_WRDR1))) {
+		&& ((Port == MCR_WRDR0) || (Port == MCR_WRDR1))
+		&& !is_vmalloc_addr(Buf)) {
 		/* only for data port */
 #ifdef MTK_DMA_BUF_MEMCPY_SUP
 		VOID *DmaVBuf = NULL, *DmaPBuf = NULL;
@@ -1079,7 +1080,7 @@ kalDevPortWrite(IN P_GLUE_INFO_T GlueInfo, IN UINT_16 Port, IN UINT_32 Size, IN 
 	/* Write */
 #if (CONF_MTK_AHB_DMA == 1)
 	if ((HifInfo->fgDmaEnable == TRUE) && (HifInfo->DmaOps != NULL) && ((Port == MCR_WTDR0) ||
-		(Port == MCR_WTDR1))) {
+		(Port == MCR_WTDR1)) && !is_vmalloc_addr(Buf)) {
 		/* only for data port */
 #ifdef MTK_DMA_BUF_MEMCPY_SUP
 		VOID *DmaVBuf = NULL, *DmaPBuf = NULL;

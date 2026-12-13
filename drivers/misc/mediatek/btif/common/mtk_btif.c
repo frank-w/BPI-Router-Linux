@@ -238,6 +238,8 @@ struct platform_driver mtk_btif_dev_drv = {
 
 static int mtk_btif_probe(struct platform_device *pdev)
 {
+	int ret;
+
 /*Chaozhong: ToDo: to be implement*/
 /*register IRQ for BTIF and Tx Rx DMA and disable them by default*/
 	BTIF_INFO_FUNC("DO BTIF PROBE\n");
@@ -245,7 +247,11 @@ static int mtk_btif_probe(struct platform_device *pdev)
 	g_btif[0].private_data = (struct device *)&pdev->dev;
 
 #if !defined(CONFIG_MTK_CLKMGR)
-	hal_btif_clk_get_and_prepare(pdev);
+	ret = hal_btif_clk_get_and_prepare(pdev);
+	if (ret) {
+		BTIF_ERR_FUNC("BTIF clock setup failed: %d\n", ret);
+		return ret;
+	}
 #endif
 
 	return 0;
@@ -1296,7 +1302,12 @@ int _btif_rx_dma_setup(p_mtk_btif p_btif)
 		return _btif_rx_pio_setup(p_btif);
 	}
 /*hardware init*/
-	hal_btif_dma_hw_init(p_dma_info);
+	i_ret = hal_btif_dma_hw_init(p_dma_info);
+	if (i_ret) {
+		BTIF_ERR_FUNC("hal_btif_dma_hw_init failed, i_ret(%d)\n", i_ret);
+		hal_btif_dma_clk_ctrl(p_dma_info, CLK_OUT_DISABLE);
+		return _btif_rx_pio_setup(p_btif);
+	}
 
 	hal_btif_dma_rx_cb_reg(p_dma_info,
 			       (dma_rx_buf_write) btif_dma_rx_data_receiver);
@@ -1354,7 +1365,12 @@ int _btif_tx_dma_setup(p_mtk_btif p_btif)
 		return i_ret;
 	}
 /*DMA controller setup*/
-	hal_btif_dma_hw_init(p_dma_info);
+	i_ret = hal_btif_dma_hw_init(p_dma_info);
+	if (i_ret) {
+		BTIF_ERR_FUNC("hal_btif_dma_hw_init failed, i_ret(%d)\n", i_ret);
+		hal_btif_dma_clk_ctrl(p_dma_info, CLK_OUT_DISABLE);
+		return _btif_tx_pio_setup(p_btif);
+	}
 
 /*DMA HW Enable*/
 	i_ret = hal_btif_dma_ctrl(p_dma_info, DMA_CTRL_ENABLE);
