@@ -232,8 +232,17 @@ INT32 mtk_wcn_consys_hw_reg_ctrl(UINT32 on, UINT32 co_clock_type)
 {
 	UINT32 retry = 10;
 	UINT32 consysHwChipId = 0;
+	INT32 ret;
 
 	WMT_PLAT_DBG_FUNC("CONSYS-HW-REG-CTRL(0x%08x),start\n", on);
+	if (!my_pdev || IS_ERR_OR_NULL(clk_infra_conn_main) ||
+	    IS_ERR_OR_NULL(reg_VCN18) || !pmic_regmap ||
+	    (!co_clock_type && IS_ERR_OR_NULL(reg_VCN28)) ||
+	    (on && IS_ERR_OR_NULL(rstc))) {
+		WMT_PLAT_ERR_FUNC("CONSYS power-control resources are unavailable\n");
+		return -ENODEV;
+	}
+
 	if (on) {
 		WMT_PLAT_DBG_FUNC("++\n");
 		/*need PMIC driver provide new API protocol */
@@ -274,7 +283,11 @@ INT32 mtk_wcn_consys_hw_reg_ctrl(UINT32 on, UINT32 co_clock_type)
 		}
 
 		/*3.assert CONNSYS CPU SW reset  0x10007018 "[12]=1'b1  [31:24]=8'h88 (key)" */
-		reset_control_reset(rstc);
+		ret = reset_control_reset(rstc);
+		if (ret) {
+			WMT_PLAT_ERR_FUNC("CONSYS reset failed: %d\n", ret);
+			return ret;
+		}
 		mtk_wcn_consys_power_on();
 		/*11.26M is ready now, delay 10us for mem_pd de-assert */
 		udelay(10);
