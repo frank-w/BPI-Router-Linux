@@ -155,6 +155,10 @@
 	status = "okay";
 };
 
+&wifi {
+	status = "okay";
+};
+
 &cec {
 	status = "okay";
 };
