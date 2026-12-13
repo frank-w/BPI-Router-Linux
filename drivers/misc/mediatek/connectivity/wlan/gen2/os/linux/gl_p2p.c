@@ -1085,7 +1085,7 @@ BOOLEAN p2PFreeInfo(P_GLUE_INFO_T prGlueInfo)
 BOOLEAN p2pNetRegister(P_GLUE_INFO_T prGlueInfo, BOOLEAN fgIsRtnlLockAcquired)
 {
 	BOOLEAN fgDoRegister = FALSE;
-/* BOOLEAN fgRollbackRtnlLock = FALSE; */
+	int register_ret;
 	BOOLEAN ret;
 
 	GLUE_SPIN_LOCK_DECLARATION();
@@ -1108,9 +1108,13 @@ BOOLEAN p2pNetRegister(P_GLUE_INFO_T prGlueInfo, BOOLEAN fgIsRtnlLockAcquired)
 	/* net device initialize */
 	netif_carrier_off(prGlueInfo->prP2PInfo->prDevHandler);
 	netif_tx_stop_all_queues(prGlueInfo->prP2PInfo->prDevHandler);
-printk(KERN_ALERT "DEBUG: Passed %s %d,devname: %s\n",__FUNCTION__,__LINE__,prGlueInfo->prP2PInfo->prDevHandler->name);//is called (with name ap%s)!!
 	/* register for net device */
-	if (register_netdev(prGlueInfo->prP2PInfo->prDevHandler) < 0) {
+	if (fgIsRtnlLockAcquired)
+		register_ret = register_netdevice(prGlueInfo->prP2PInfo->prDevHandler);
+	else
+		register_ret = register_netdev(prGlueInfo->prP2PInfo->prDevHandler);
+
+	if (register_ret < 0) {
 		DBGLOG(P2P, WARN, "unable to register netdevice for p2p\n");
 
 		GLUE_ACQUIRE_SPIN_LOCK(prGlueInfo, SPIN_LOCK_NET_DEV);
@@ -1152,7 +1156,10 @@ BOOLEAN p2pNetUnregister(P_GLUE_INFO_T prGlueInfo, BOOLEAN fgIsRtnlLockAcquired)
 
 	netif_tx_stop_all_queues(prGlueInfo->prP2PInfo->prDevHandler);
 	DBGLOG(P2P, INFO, "P2P unregister_netdev 0x%p\n", prGlueInfo->prP2PInfo->prDevHandler);
-	unregister_netdev(prGlueInfo->prP2PInfo->prDevHandler);
+	if (fgIsRtnlLockAcquired)
+		unregister_netdevice(prGlueInfo->prP2PInfo->prDevHandler);
+	else
+		unregister_netdev(prGlueInfo->prP2PInfo->prDevHandler);
 
 	prGlueInfo->prAdapter->rP2PNetRegState = ENUM_NET_REG_STATE_UNREGISTERED;
 
