@@ -3445,6 +3445,15 @@ static int initWlan(void)
 		return ret;
 	}
 
+#ifdef CONFIG_MTK_COMBO_CHIP_CONSYS_7623
+	ret = mtk_wcn_wmt_set_btif_hif();
+	if (ret) {
+		DBGLOG(INIT, ERROR, "WMT BTIF HIF setup failed: %d\n", ret);
+		return ret;
+	}
+	DBGLOG(INIT, INFO, "WMT configured for BTIF HIF\n");
+#endif
+
 	/* memory pre-allocation */
 	kalInitIOBuffer();
 	procInitFs();

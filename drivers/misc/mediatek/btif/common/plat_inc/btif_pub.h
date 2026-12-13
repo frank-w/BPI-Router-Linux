@@ -60,6 +60,7 @@ P_MTK_BTIF_IRQ_STR hal_btif_get_irq(void);
 *  0 means success, negative means fail
 *****************************************************************************/
 int hal_btif_clk_get_and_prepare(struct platform_device *pdev);
+bool hal_btif_clocks_prepared(void);
 /*****************************************************************************
 * FUNCTION
 *  hal_btif_clk_unprepare
