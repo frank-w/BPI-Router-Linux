@@ -1,3 +1,5 @@
+#include <linux/sched/clock.h>
+
 #include "precomp.h"
 #include "gl_kal.h"
 
