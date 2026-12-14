@@ -2314,7 +2314,11 @@ static const struct net_device_ops wlan_netdev_ops = {
 	.ndo_stop = wlanStop,
 	.ndo_set_rx_mode = wlanSetMulticastList,
 	.ndo_get_stats = wlanGetStats,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+	.ndo_eth_ioctl = wlanDoIOCTL,
+#else
 	.ndo_do_ioctl = wlanDoIOCTL,
+#endif
 	.ndo_start_xmit = wlanHardStartXmit,
 	.ndo_init = wlanInit,
 	.ndo_uninit = wlanUninit,
@@ -3058,7 +3062,7 @@ bailout:
 			struct sockaddr MacAddr;
 			UINT_32 u4SetInfoLen = 0;
 
-			kalMemZero(MacAddr.sa_data, sizeof(MacAddr.sa_data_min));
+			kalMemZero(MacAddr.sa_data, PARAM_MAC_ADDR_LEN);
 			rStatus = kalIoctl(prGlueInfo,
 					   wlanoidQueryCurrentAddr,
 					   &MacAddr.sa_data,
