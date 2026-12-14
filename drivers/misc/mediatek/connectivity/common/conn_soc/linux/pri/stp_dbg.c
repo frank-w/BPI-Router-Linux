@@ -184,7 +184,7 @@ static P_STP_DBG_DMAREGS_T g_stp_dbg_dmaregs;
 static void core_dump_timeout_handler(/*unsigned long data*/struct timer_list *t)
 {
 	//P_WCN_CORE_DUMP_T dmp = (P_WCN_CORE_DUMP_T) data;
-	P_WCN_CORE_DUMP_T dmp = from_timer(dmp,t,dmp_timer.timer);
+	P_WCN_CORE_DUMP_T dmp = timer_container_of(dmp, t, dmp_timer.timer);
 
 	STP_DBG_INFO_FUNC(" start\n");
 

@@ -100,6 +100,7 @@
 #if CFG_ENABLE_WIFI_DIRECT && CFG_ENABLE_WIFI_DIRECT_CFG_80211
 #include <linux/kernel.h>
 #include <linux/netdevice.h>
+#include <linux/version.h>
 #include <linux/wireless.h>
 #include <linux/ieee80211.h>
 #include <net/cfg80211.h>
@@ -453,7 +454,12 @@ int mtk_p2p_cfg80211_scan(struct wiphy *wiphy, struct cfg80211_scan_request *req
 	return i4RetRslt;
 }				/* mtk_p2p_cfg80211_scan */
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+int mtk_p2p_cfg80211_set_wiphy_params(struct wiphy *wiphy, int radio_idx,
+				      u32 changed)
+#else
 int mtk_p2p_cfg80211_set_wiphy_params(struct wiphy *wiphy, u32 changed)
+#endif
 {
 	INT_32 i4Rslt = -EINVAL;
 	P_GLUE_INFO_T prGlueInfo = NULL;
@@ -524,6 +530,9 @@ int mtk_p2p_cfg80211_leave_ibss(struct wiphy *wiphy, struct net_device *dev)
 
 int mtk_p2p_cfg80211_set_txpower(struct wiphy *wiphy,
 				 struct wireless_dev *wdev,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+				 int radio_idx,
+#endif
 				 enum nl80211_tx_power_setting type, int mbm)
 {
 	P_GLUE_INFO_T prGlueInfo = NULL;
@@ -539,6 +548,9 @@ int mtk_p2p_cfg80211_set_txpower(struct wiphy *wiphy,
 
 int mtk_p2p_cfg80211_get_txpower(struct wiphy *wiphy,
 				 struct wireless_dev *wdev,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+				 int radio_idx, unsigned int link_id,
+#endif
 				 int *dbm)
 {
 	P_GLUE_INFO_T prGlueInfo = NULL;
@@ -593,7 +605,11 @@ int mtk_p2p_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *dev, struc
 		prGlueInfo = *((P_GLUE_INFO_T *) wiphy_priv(wiphy));
 
 #if 1
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+		mtk_p2p_cfg80211_set_channel(wiphy, dev, chandef);
+#else
 		mtk_p2p_cfg80211_set_channel(wiphy, chandef);
+#endif
 #else
 		prGlueInfo->prAdapter->rWifiVar.prP2PConnSettings->ucOperatingChnl =
 		    (chandef->chan->center_freq - 2407) / 5;
@@ -726,24 +742,36 @@ int mtk_p2p_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *dev, struc
 	return i4Rslt;
 }				/* mtk_p2p_cfg80211_start_ap */
 
-int mtk_p2p_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device *dev, struct cfg80211_beacon_data *info)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 10, 0)
+int mtk_p2p_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device *dev,
+				   struct cfg80211_ap_update *info)
+#else
+int mtk_p2p_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device *dev,
+				   struct cfg80211_beacon_data *info)
+#endif
 {
 	P_GLUE_INFO_T prGlueInfo = (P_GLUE_INFO_T) NULL;
 	INT_32 i4Rslt = -EINVAL;
 	P_MSG_P2P_BEACON_UPDATE_T prP2pBcnUpdateMsg = (P_MSG_P2P_BEACON_UPDATE_T) NULL;
 	PUINT_8 pucBuffer = (PUINT_8) NULL;
+	struct cfg80211_beacon_data *beacon;
 
 	do {
 		if ((wiphy == NULL) || (info == NULL))
 			break;
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 10, 0)
+		beacon = &info->beacon;
+#else
+		beacon = info;
+#endif
 		DBGLOG(P2P, TRACE, "mtk_p2p_cfg80211_change_beacon.\n");
 		prGlueInfo = *((P_GLUE_INFO_T *) wiphy_priv(wiphy));
 
 		prP2pBcnUpdateMsg = (P_MSG_P2P_BEACON_UPDATE_T) cnmMemAlloc(prGlueInfo->prAdapter,
 									    RAM_TYPE_MSG,
 									    (sizeof(MSG_P2P_BEACON_UPDATE_T) +
-									     info->head_len + info->tail_len));
+									     beacon->head_len + beacon->tail_len));
 
 		if (prP2pBcnUpdateMsg == NULL) {
 			ASSERT(FALSE);
@@ -754,22 +782,22 @@ int mtk_p2p_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device *dev, 
 		prP2pBcnUpdateMsg->rMsgHdr.eMsgId = MID_MNY_P2P_BEACON_UPDATE;
 		pucBuffer = prP2pBcnUpdateMsg->aucBuffer;
 
-		if (info->head_len != 0) {
-			kalMemCopy(pucBuffer, info->head, info->head_len);
+		if (beacon->head_len != 0) {
+			kalMemCopy(pucBuffer, beacon->head, beacon->head_len);
 
-			prP2pBcnUpdateMsg->u4BcnHdrLen = info->head_len;
+			prP2pBcnUpdateMsg->u4BcnHdrLen = beacon->head_len;
 
 			prP2pBcnUpdateMsg->pucBcnHdr = pucBuffer;
 
-			pucBuffer = (PUINT_8) ((ULONG) pucBuffer + (UINT_32) info->head_len);
+			pucBuffer = (PUINT_8) ((ULONG) pucBuffer + (UINT_32) beacon->head_len);
 		} else {
 			prP2pBcnUpdateMsg->u4BcnHdrLen = 0;
 
 			prP2pBcnUpdateMsg->pucBcnHdr = NULL;
 		}
 
-		if (info->tail_len != 0) {
-			UINT_32 ucLen = info->tail_len;
+		if (beacon->tail_len != 0) {
+			UINT_32 ucLen = beacon->tail_len;
 
 			prP2pBcnUpdateMsg->pucBcnBody = pucBuffer;
 
@@ -785,7 +813,7 @@ int mtk_p2p_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device *dev, 
 			ucLen += IE_SIZE(pucBuffer);
 			pucBuffer += IE_SIZE(pucBuffer);
 
-			kalMemCopy(pucBuffer, info->tail, info->tail_len);
+			kalMemCopy(pucBuffer, beacon->tail, beacon->tail_len);
 
 			prP2pBcnUpdateMsg->u4BcnBodyLen = ucLen;
 		} else {
@@ -1323,8 +1351,14 @@ mtk_p2p_cfg80211_change_iface(IN struct wiphy *wiphy,
 
 }				/* mtk_p2p_cfg80211_change_iface */
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+int mtk_p2p_cfg80211_set_channel(IN struct wiphy *wiphy,
+				 struct net_device *dev,
+				 struct cfg80211_chan_def *chandef)
+#else
 int mtk_p2p_cfg80211_set_channel(IN struct wiphy *wiphy,
 				 struct cfg80211_chan_def *chandef)
+#endif
 {
 	INT_32 i4Rslt = -EINVAL;
 	P_GLUE_INFO_T prGlueInfo = (P_GLUE_INFO_T) NULL;

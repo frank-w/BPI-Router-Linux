@@ -16,6 +16,7 @@
 #include "psm_core.h"
 #include "stp_core.h"
 #include <mtk_wcn_cmb_stub.h>
+#include <linux/timer.h>
 
 INT32 gPsmDbgLevel = STP_PSM_LOG_INFO;
 MTKSTP_PSM_T stp_psm_i;
@@ -1141,7 +1142,7 @@ static inline INT32 _stp_psm_notify_wmt(MTKSTP_PSM_T *stp_psm, const MTKSTP_PSM_
 static inline void _stp_psm_stp_is_idle(/*unsigned long data*/struct timer_list *t)
 {
 	//MTKSTP_PSM_T *stp_psm = (MTKSTP_PSM_T *) data;
-	MTKSTP_PSM_T *stp_psm = from_timer(stp_psm,t,psm_timer.timer);
+	MTKSTP_PSM_T *stp_psm = timer_container_of(stp_psm, t, psm_timer.timer);
 
 	osal_clear_bit(STP_PSM_WMT_EVENT_DISABLE_MONITOR_RX_HIGH_DENSITY, &stp_psm->flag);
 	_stp_psm_dbg_dmp_in(g_stp_psm_dbg, stp_psm->flag.data, __LINE__);
