@@ -1462,6 +1462,10 @@ static int mtk_hdmi_v2_probe(struct platform_device *pdev)
 	if (IS_ERR(hdmi))
 		return PTR_ERR(hdmi);
 
+	hdmi->irq = platform_get_irq(pdev, 0);
+	if (hdmi->irq < 0)
+		return hdmi->irq;
+
 	hdmi->hpd = HDMI_PLUG_OUT;
 
 	/* Disable all HW interrupts at probe stage */
