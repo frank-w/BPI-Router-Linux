@@ -54,6 +54,7 @@
 #ifdef CONFIG_COMPAT
 #include <linux/compat.h>
 #endif
+#include <linux/fb.h>
 #if WMT_CREATE_NODE_DYNAMIC
 #include <linux/device.h>
 #endif
@@ -244,7 +245,7 @@ struct early_suspend wmt_early_suspend_handler = {
 	.resume = wmt_dev_late_resume,
 };
 
-#else
+#elif defined(FB_EVENT_BLANK)
 
 static struct notifier_block wmt_fb_notifier;
 static int wmt_fb_notifier_callback(struct notifier_block *self, unsigned long event, void *data)
@@ -2545,7 +2546,7 @@ static int WMT_init(void)
 #ifdef CONFIG_EARLYSUSPEND
 	register_early_suspend(&wmt_early_suspend_handler);
 	WMT_INFO_FUNC("register_early_suspend finished\n");
-#else
+#elif defined(FB_EVENT_BLANK)
 	wmt_fb_notifier.notifier_call = wmt_fb_notifier_callback;
 	ret = fb_register_client(&wmt_fb_notifier);
 	if (ret)
@@ -2592,7 +2593,7 @@ static void WMT_exit(void)
 #ifdef CONFIG_EARLYSUSPEND
 	unregister_early_suspend(&wmt_early_suspend_handler);
 	WMT_INFO_FUNC("unregister_early_suspend finished\n");
-#else
+#elif defined(FB_EVENT_BLANK)
 	fb_unregister_client(&wmt_fb_notifier);
 #endif
 

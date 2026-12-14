@@ -34,6 +34,8 @@
 */
 #include "osal_typedef.h"
 #include "osal.h"
+#include <linux/device.h>
+#include <linux/timer.h>
 
 /*******************************************************************************
 *                              C O N S T A N T S
@@ -606,7 +608,7 @@ INT32 osal_timer_stop(P_OSAL_TIMER pTimer)
 {
 	struct timer_list *timer = &pTimer->timer;
 
-	del_timer(timer);
+	timer_delete(timer);
 	return 0;
 }
 
@@ -614,7 +616,7 @@ INT32 osal_timer_stop_sync(P_OSAL_TIMER pTimer)
 {
 	struct timer_list *timer = &pTimer->timer;
 
-	del_timer_sync(timer);
+	timer_delete_sync(timer);
 	return 0;
 }
 
@@ -987,8 +989,7 @@ INT32 osal_wake_lock_init(P_OSAL_WAKE_LOCK pLock)
 	if (!pLock)
 		return -1;
 
-	if((pLock->wake_lock = wakeup_source_create(pLock->name)))
-		wakeup_source_add(pLock->wake_lock);
+	pLock->wake_lock = wakeup_source_register(NULL, pLock->name);
 
 	return 0;
 }
@@ -998,8 +999,7 @@ INT32 osal_wake_lock_deinit(P_OSAL_WAKE_LOCK pLock)
 	if (!pLock)
 		return -1;
 
-	wakeup_source_remove(pLock->wake_lock);
-	wakeup_source_destroy(pLock->wake_lock);
+	wakeup_source_unregister(pLock->wake_lock);
 	return 0;
 }
 
