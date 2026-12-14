@@ -526,6 +526,8 @@
 #ifndef _GL_KAL_H
 #define _GL_KAL_H
 
+#include <linux/device.h>
+
 /*******************************************************************************
 *                         C O M P I L E R   F L A G S
 ********************************************************************************
@@ -721,14 +723,12 @@ struct KAL_HALT_CTRL_T {
 /*----------------------------------------------------------------------------*/
 #define KAL_WAKE_LOCK_INIT(_prAdapter, _prWakeLock, _pcName) \
 	do { \
-		if( (*(_prWakeLock) = wakeup_source_create(_pcName)) ) \
-			wakeup_source_add(*(_prWakeLock)); \
+		*(_prWakeLock) = wakeup_source_register(NULL, (_pcName)); \
 	} while (0)
 
 #define KAL_WAKE_LOCK_DESTROY(_prAdapter, _prWakeLock) \
 	do { \
-		wakeup_source_remove(*(_prWakeLock)); \
-		wakeup_source_destroy(*(_prWakeLock)); \
+		wakeup_source_unregister(*(_prWakeLock)); \
 	} while (0)
 
 #define KAL_WAKE_LOCK(_prAdapter, _prWakeLock) \
