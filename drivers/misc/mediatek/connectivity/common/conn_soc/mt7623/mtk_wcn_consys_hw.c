@@ -620,7 +620,11 @@ INT32 mtk_wcn_consys_hw_restore(struct device *device)
 }
 
 /*Reserved memory by device tree!*/
-int reserve_memory_consys_fn(struct reserved_mem *rmem)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+static int reserve_memory_consys_fn(unsigned long node, struct reserved_mem *rmem)
+#else
+static int reserve_memory_consys_fn(struct reserved_mem *rmem)
+#endif
 {
 	WMT_PLAT_WARN_FUNC(" name: %s, base: 0x%llx, size: 0x%llx\n", rmem->name,
 			   (unsigned long long)rmem->base, (unsigned long long)rmem->size);
@@ -628,7 +632,15 @@ int reserve_memory_consys_fn(struct reserved_mem *rmem)
 	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 1, 0)
+static const struct reserved_mem_ops consys_reserved_mem_ops = {
+	.node_init = reserve_memory_consys_fn,
+};
+
+RESERVEDMEM_OF_DECLARE(reserve_memory_test, "mediatek,consys-reserve-memory", &consys_reserved_mem_ops);
+#else
 RESERVEDMEM_OF_DECLARE(reserve_memory_test, "mediatek,consys-reserve-memory", reserve_memory_consys_fn);
+#endif
 
 
 INT32 mtk_wcn_consys_hw_init(void)
