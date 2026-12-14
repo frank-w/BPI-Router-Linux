@@ -14,14 +14,13 @@
 	compatible = "bananapi,bpi-r2", "mediatek,mt7623";
 
 	aliases {
-		serial2 = &uart2;
+		serial0 = &uart2;
 		mmc0 = &mmc1;
 		mmc1 = &mmc0;
-
 	};
 
 	chosen {
-		stdout-path = "serial2:115200n8";
+		stdout-path = "serial0:115200n8";
 	};
 
 	connector {
