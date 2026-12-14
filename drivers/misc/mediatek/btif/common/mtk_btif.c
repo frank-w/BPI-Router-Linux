@@ -21,6 +21,7 @@
 #include <linux/fs.h>
 #include <linux/cdev.h>
 #include <linux/poll.h>
+#include <linux/version.h>
 
 /*#include <mach/eint.h>*/
 /*-----------driver own header files----------------*/
@@ -41,7 +42,11 @@
 
 /*-----------static function declearation----------------*/
 static int mtk_btif_probe(struct platform_device *pdev);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static void mtk_btif_remove(struct platform_device *pdev);
+#else
 static int mtk_btif_remove(struct platform_device *pdev);
+#endif
 static int mtk_btif_suspend(struct platform_device *pdev, pm_message_t state);
 static int mtk_btif_resume(struct platform_device *pdev);
 static int mtk_btif_drv_resume(struct device *dev);
@@ -257,13 +262,19 @@ static int mtk_btif_probe(struct platform_device *pdev)
 	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static void mtk_btif_remove(struct platform_device *pdev)
+#else
 static int mtk_btif_remove(struct platform_device *pdev)
+#endif
 {
 /*Chaozhong: ToDo: to be implement*/
 	BTIF_INFO_FUNC("DO BTIF REMOVE\n");
 	platform_set_drvdata(pdev, NULL);
 	g_btif[0].private_data = NULL;
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 11, 0)
 	return 0;
+#endif
 }
 
 int _btif_suspend(p_mtk_btif p_btif)

@@ -48,6 +48,7 @@
 #endif
 
 #include <linux/pm_runtime.h>
+#include <linux/version.h>
 #include <linux/reset.h>
 
 /*******************************************************************************
@@ -65,7 +66,11 @@
 ********************************************************************************
 */
 static INT32 mtk_wmt_probe(struct platform_device *pdev);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static void mtk_wmt_remove(struct platform_device *pdev);
+#else
 static INT32 mtk_wmt_remove(struct platform_device *pdev);
+#endif
 
 
 /*******************************************************************************
@@ -188,11 +193,17 @@ set_pin_exit:
 	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 11, 0)
+static void mtk_wmt_remove(struct platform_device *pdev)
+#else
 static INT32 mtk_wmt_remove(struct platform_device *pdev)
+#endif
 {
 	pm_runtime_disable(&pdev->dev);
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 11, 0)
 	return 0;
+#endif
 }
 
 VOID mtk_wcn_consys_power_on(VOID)
