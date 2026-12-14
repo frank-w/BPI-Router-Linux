@@ -2308,10 +2308,12 @@ static int mtk_xdp_xmit(struct net_device *dev, int num_frame,
 		nxmit++;
 	}
 
+	spin_lock(&hw_stats->stats_lock);
 	u64_stats_update_begin(&hw_stats->syncp);
 	hw_stats->xdp_stats.tx_xdp_xmit += nxmit;
 	hw_stats->xdp_stats.tx_xdp_xmit_errors += num_frame - nxmit;
 	u64_stats_update_end(&hw_stats->syncp);
+	spin_unlock(&hw_stats->stats_lock);
 
 	return nxmit;
 }
@@ -2370,9 +2372,11 @@ static u32 mtk_xdp_run(struct mtk_eth *eth, struct mtk_rx_ring *ring,
 				virt_to_head_page(xdp->data), true);
 
 update_stats:
+	spin_lock(&hw_stats->stats_lock);
 	u64_stats_update_begin(&hw_stats->syncp);
 	*count = *count + 1;
 	u64_stats_update_end(&hw_stats->syncp);
+	spin_unlock(&hw_stats->stats_lock);
 out:
 	rcu_read_unlock();
 
