@@ -605,7 +605,7 @@ int mtk_p2p_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *dev, struc
 		prGlueInfo = *((P_GLUE_INFO_T *) wiphy_priv(wiphy));
 
 #if 1
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 101)
 		mtk_p2p_cfg80211_set_channel(wiphy, dev, chandef);
 #else
 		mtk_p2p_cfg80211_set_channel(wiphy, chandef);
@@ -1351,7 +1351,7 @@ mtk_p2p_cfg80211_change_iface(IN struct wiphy *wiphy,
 
 }				/* mtk_p2p_cfg80211_change_iface */
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 101)
 int mtk_p2p_cfg80211_set_channel(IN struct wiphy *wiphy,
 				 struct net_device *dev,
 				 struct cfg80211_chan_def *chandef)
