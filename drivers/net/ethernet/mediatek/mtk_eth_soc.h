@@ -1412,9 +1412,9 @@ struct mtk_eth {
 
 	spinlock_t			dim_lock;
 
-	u32				rx_events;
-	u32				rx_packets;
-	u32				rx_bytes;
+	atomic_t			rx_events;
+	atomic_t			rx_packets;
+	atomic_t			rx_bytes;
 	struct dim			rx_dim;
 
 	u32				tx_events;

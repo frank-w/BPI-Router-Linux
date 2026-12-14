@@ -2410,11 +2410,15 @@ rx_done:
 		mtk_update_rx_cpu_idx(eth, ring);
 	}
 
-	eth->rx_packets += done;
-	eth->rx_bytes += bytes;
-	dim_update_sample(eth->rx_events, eth->rx_packets, eth->rx_bytes,
-			  &dim_sample);
+	atomic_add(done, &eth->rx_packets);
+	atomic_add(bytes, &eth->rx_bytes);
+
+	dim_update_sample(atomic_read(&eth->rx_events),
+			  atomic_read(&eth->rx_packets),
+			  atomic_read(&eth->rx_bytes), &dim_sample);
+	spin_lock(&eth->dim_lock);
 	net_dim(&eth->rx_dim, &dim_sample);
+	spin_unlock(&eth->dim_lock);
 
 	if (xdp_flush)
 		xdp_do_flush();
@@ -3552,7 +3556,7 @@ static irqreturn_t mtk_handle_irq_rx(int irq, void *priv)
 	struct mtk_eth *eth = rx_napi->eth;
 	struct mtk_rx_ring *ring = rx_napi->rx_ring;
 
-	eth->rx_events++;
+	atomic_inc(&eth->rx_events);
 	if (unlikely(!(mtk_r32(eth, eth->soc->reg_map->pdma.irq_status) &
 		       mtk_r32(eth, eth->soc->reg_map->pdma.irq_mask) &
 		       MTK_RX_DONE_INT(eth, ring->ring_no))))
