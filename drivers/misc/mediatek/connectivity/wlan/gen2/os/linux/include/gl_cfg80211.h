@@ -36,6 +36,7 @@
 */
 #include <linux/kernel.h>
 #include <linux/netdevice.h>
+#include <linux/version.h>
 #include <linux/wireless.h>
 #include <linux/ieee80211.h>
 #include <net/cfg80211.h>
@@ -223,39 +224,94 @@ mtk_cfg80211_change_iface(struct wiphy *wiphy,
 
 int
 mtk_cfg80211_add_key(struct wiphy *wiphy,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+		     struct wireless_dev *wdev,
+#else
 		     struct net_device *ndev,
+#endif
 		     int link_id,
-		     u8 key_index, bool pairwise, const u8 *mac_addr, struct key_params *params);
+		     u8 key_index,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+		     enum nl80211_key_type type,
+#else
+		     bool pairwise,
+#endif
+		     const u8 *mac_addr, struct key_params *params);
 
 int
 mtk_cfg80211_get_key(struct wiphy *wiphy,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+		     struct wireless_dev *wdev,
+#else
 		     struct net_device *ndev,
+#endif
 		     int link_id,
 		     u8 key_index,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+		     enum nl80211_key_type type,
+#else
 		     bool pairwise,
+#endif
 		     const u8 *mac_addr, void *cookie, void (*callback) (void *cookie, struct key_params *)
 );
 
-int
-mtk_cfg80211_del_key(struct wiphy *wiphy, struct net_device *ndev, int link_id,
-		     u8 key_index, bool pairwise, const u8 *mac_addr);
+int mtk_cfg80211_del_key(struct wiphy *wiphy,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+			 struct wireless_dev *wdev,
+#else
+			 struct net_device *ndev,
+#endif
+			 int link_id, u8 key_index,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+			 enum nl80211_key_type type,
+#else
+			 bool pairwise,
+#endif
+			 const u8 *mac_addr);
 
 int
 mtk_cfg80211_set_default_key(struct wiphy *wiphy, struct net_device *ndev, int link_id,
 			     u8 key_index, bool unicast, bool multicast);
 
-int mtk_cfg80211_set_default_mgmt_key(struct wiphy *wiphy, struct net_device *netdev,
+int mtk_cfg80211_set_default_mgmt_key(struct wiphy *wiphy,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+				      struct wireless_dev *wdev,
+#else
+				      struct net_device *netdev,
+#endif
 				      int link_id, u8 key_index);
 
-int mtk_cfg80211_get_station(struct wiphy *wiphy, struct net_device *ndev, const u8 *mac, struct station_info *sinfo);
+int mtk_cfg80211_get_station(struct wiphy *wiphy,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+			     struct wireless_dev *wdev,
+#else
+			     struct net_device *ndev,
+#endif
+			     const u8 *mac, struct station_info *sinfo);
 
-int mtk_cfg80211_add_station(struct wiphy *wiphy, struct net_device *ndev,
+int mtk_cfg80211_add_station(struct wiphy *wiphy,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+			     struct wireless_dev *wdev,
+#else
+			     struct net_device *ndev,
+#endif
 				const u8 *mac, struct station_parameters *params);
 
-int mtk_cfg80211_change_station(struct wiphy *wiphy, struct net_device *ndev,
+int mtk_cfg80211_change_station(struct wiphy *wiphy,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+				struct wireless_dev *wdev,
+#else
+				struct net_device *ndev,
+#endif
 				const u8 *mac, struct station_parameters *params);
 
-int mtk_cfg80211_del_station(struct wiphy *wiphy, struct net_device *ndev, struct station_del_parameters *params);
+int mtk_cfg80211_del_station(struct wiphy *wiphy,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+			     struct wireless_dev *wdev,
+#else
+			     struct net_device *ndev,
+#endif
+			     struct station_del_parameters *params);
 //int mtk_cfg80211_del_station(struct wiphy *wiphy, struct net_device *ndev, const u8 *mac);
 
 int mtk_cfg80211_scan(struct wiphy *wiphy, struct cfg80211_scan_request *request);
@@ -279,7 +335,16 @@ int mtk_cfg80211_flush_pmksa(struct wiphy *wiphy, struct net_device *ndev);
 int mtk_cfg80211_remain_on_channel(struct wiphy *wiphy,
 				   struct wireless_dev *wdev,
 				   struct ieee80211_channel *chan,
-				   unsigned int duration, u64 *cookie);
+				   unsigned int duration,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+				   u64 cookie, const u8 *rx_addr);
+#else
+				   u64 cookie);
+#endif
+#else
+				   u64 *cookie);
+#endif
 
 int mtk_cfg80211_cancel_remain_on_channel(struct wiphy *wiphy, struct wireless_dev *wdev, u64 cookie);
 
@@ -287,7 +352,11 @@ int
 mtk_cfg80211_mgmt_tx(struct wiphy *wiphy,
 		     struct wireless_dev *wdev,
 		     struct cfg80211_mgmt_tx_params *params,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+		     u64 cookie);
+#else
 		     u64 *cookie);
+#endif
 
 void mtk_cfg80211_update_mgmt_frame_register(IN struct wiphy *wiphy,
 				      IN struct wireless_dev *wdev,

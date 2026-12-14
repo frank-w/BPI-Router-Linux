@@ -484,29 +484,62 @@ int mtk_p2p_cfg80211_change_iface(struct wiphy *wiphy,
 				  enum nl80211_iftype type,/* u32 *flags,*/ struct vif_params *params);
 
 int mtk_p2p_cfg80211_add_key(struct wiphy *wiphy,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+			     struct wireless_dev *wdev,
+#else
 			     struct net_device *ndev,
-			     int link_id,
-			     u8 key_index, bool pairwise, const u8 *mac_addr, struct key_params *params);
-
-int mtk_p2p_cfg80211_get_key(struct wiphy *wiphy,
-			     struct net_device *ndev,
+#endif
 			     int link_id,
 			     u8 key_index,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+			     enum nl80211_key_type type,
+#else
 			     bool pairwise,
+#endif
+			     const u8 *mac_addr, struct key_params *params);
+
+int mtk_p2p_cfg80211_get_key(struct wiphy *wiphy,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+			     struct wireless_dev *wdev,
+#else
+			     struct net_device *ndev,
+#endif
+			     int link_id,
+			     u8 key_index,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+			     enum nl80211_key_type type,
+#else
+			     bool pairwise,
+#endif
 			     const u8 *mac_addr, void *cookie, void (*callback) (void *cookie, struct key_params *)
 );
 
 int mtk_p2p_cfg80211_del_key(struct wiphy *wiphy,
-			     struct net_device *ndev, int link_id, u8 key_index,
-			     bool pairwise, const u8 *mac_addr);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+			     struct wireless_dev *wdev,
+#else
+			     struct net_device *ndev,
+#endif
+			     int link_id, u8 key_index,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+			     enum nl80211_key_type type,
+#else
+			     bool pairwise,
+#endif
+			     const u8 *mac_addr);
 
 int
 mtk_p2p_cfg80211_set_default_key(struct wiphy *wiphy,
 				 struct net_device *netdev, int link_id, u8 key_index,
 				 bool unicast, bool multicast);
 
-int mtk_p2p_cfg80211_get_station(struct wiphy *wiphy, struct net_device *ndev,
-					const u8 *mac, struct station_info *sinfo);
+int mtk_p2p_cfg80211_get_station(struct wiphy *wiphy,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+				 struct wireless_dev *wdev,
+#else
+				 struct net_device *ndev,
+#endif
+				 const u8 *mac, struct station_info *sinfo);
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
 int mtk_p2p_cfg80211_set_wiphy_params(struct wiphy *wiphy, int radio_idx,
@@ -529,7 +562,16 @@ int mtk_p2p_cfg80211_change_bss(struct wiphy *wiphy, struct net_device *dev, str
 
 int mtk_p2p_cfg80211_remain_on_channel(struct wiphy *wiphy,
 				       struct wireless_dev *wdev,
-				       struct ieee80211_channel *chan, unsigned int duration, u64 *cookie);
+				       struct ieee80211_channel *chan, unsigned int duration,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
+				       u64 cookie, const u8 *rx_addr);
+#else
+				       u64 cookie);
+#endif
+#else
+				       u64 *cookie);
+#endif
 
 int mtk_p2p_cfg80211_scan(struct wiphy *wiphy, struct cfg80211_scan_request *request);
 
@@ -567,12 +609,22 @@ int mtk_p2p_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device *dev,
 int mtk_p2p_cfg80211_mgmt_tx(struct wiphy *wiphy,
 			     struct wireless_dev *wdev,
 			     struct cfg80211_mgmt_tx_params *params,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+			     u64 cookie);
+#else
 			     u64 *cookie);
+#endif
 
 int mtk_p2p_cfg80211_stop_ap(struct wiphy *wiphy, struct net_device *dev,
 			     unsigned int link_id);
 
-int mtk_p2p_cfg80211_del_station(struct wiphy *wiphy, struct net_device *dev, struct station_del_parameters *params);
+int mtk_p2p_cfg80211_del_station(struct wiphy *wiphy,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+				 struct wireless_dev *wdev,
+#else
+				 struct net_device *dev,
+#endif
+				 struct station_del_parameters *params);
 //int mtk_p2p_cfg80211_del_station(struct wiphy *wiphy, struct net_device *dev, const u8 *mac);
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
