@@ -826,7 +826,7 @@ static int BT_init(void)
 		goto error;
 
 #if WMT_CREATE_NODE_DYNAMIC
-	stpbt_class = class_create(THIS_MODULE, "stpbt");
+	stpbt_class = class_create("stpbt");
 	if (IS_ERR(stpbt_class))
 		goto error;
 	stpbt_dev = device_create(stpbt_class, NULL, dev, NULL, "stpbt");
