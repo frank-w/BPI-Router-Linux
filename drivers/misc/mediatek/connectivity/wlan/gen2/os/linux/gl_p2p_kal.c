@@ -820,6 +820,10 @@ kalP2PIndicateChannelReady(IN P_GLUE_INFO_T prGlueInfo,
 		rChannelInfo.eBand = eBand;
 
 		prIEEE80211ChnlStruct = kalP2pFuncGetChannelEntry(prGlueInfo->prP2PInfo, &rChannelInfo);
+		if (!prIEEE80211ChnlStruct) {
+			DBGLOG(P2P, WARN, "Unknown channel %u in band %u\n", u4ChannelNum, eBand);
+			break;
+		}
 
 		kalP2pFuncGetChannelType(eSco, &eChnlType);
 
@@ -860,6 +864,11 @@ VOID kalP2PIndicateChannelExpired(IN P_GLUE_INFO_T prGlueInfo, IN P_P2P_CHNL_REQ
 		rRfChannelInfo.ucChannelNum = prChnlReqInfo->ucReqChnlNum;
 
 		prIEEE80211ChnlStruct = kalP2pFuncGetChannelEntry(prGlueP2pInfo, &rRfChannelInfo);
+		if (!prIEEE80211ChnlStruct) {
+			DBGLOG(P2P, WARN, "Unknown channel %u in band %u\n",
+			       rRfChannelInfo.ucChannelNum, rRfChannelInfo.eBand);
+			break;
+		}
 
 		kalP2pFuncGetChannelType(prChnlReqInfo->eChnlSco, &eChnlType);
 
@@ -1155,24 +1164,29 @@ struct ieee80211_channel *kalP2pFuncGetChannelEntry(IN P_GL_P2P_INFO_T prP2pInfo
 	struct ieee80211_channel *prTargetChannelEntry = (struct ieee80211_channel *)NULL;
 	UINT_32 u4TblSize = 0, u4Idx = 0;
 	struct ieee80211_supported_band **bands;
+	struct ieee80211_supported_band *band = NULL;
 
 	do {
-		if ((prP2pInfo == NULL) || (prChannelInfo == NULL))
+		if (!prP2pInfo || !prChannelInfo || !prP2pInfo->prWdev ||
+		    !prP2pInfo->prWdev->wiphy)
 			break;
 		bands = &prP2pInfo->prWdev->wiphy->bands[0];
 		switch (prChannelInfo->eBand) {
 		case BAND_2G4:
-			prTargetChannelEntry = bands[NL80211_BAND_2GHZ]->channels;
-			u4TblSize = bands[NL80211_BAND_2GHZ]->n_channels;
+			band = bands[NL80211_BAND_2GHZ];
 			break;
 		case BAND_5G:
-			prTargetChannelEntry = bands[NL80211_BAND_5GHZ]->channels;
-			u4TblSize = bands[NL80211_BAND_5GHZ]->n_channels;
+			band = bands[NL80211_BAND_5GHZ];
 			break;
 		default:
 			break;
 		}
 
+		if (!band)
+			break;
+
+		prTargetChannelEntry = band->channels;
+		u4TblSize = band->n_channels;
 		if (prTargetChannelEntry == NULL)
 			break;
 
