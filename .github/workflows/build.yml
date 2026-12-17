@@ -122,7 +122,7 @@ jobs:
       - name: Upload binaries to release
         if: endsWith(github.ref,'-main')
 
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v3
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           #draft: true
