@@ -8,6 +8,7 @@
 #include <linux/bitfield.h>
 #include <linux/delay.h>
 #include <linux/firmware.h>
+#include <linux/hwmon.h>
 #include <linux/jiffies.h>
 #include <linux/kstrtox.h>
 #include <linux/module.h>
@@ -104,7 +105,10 @@
 #define IPC_CFG_PARAM_DIRECT_WOL	0xc
 
 /* Sub command of CMD_TEMP_MON */
+#define IPC_CMD_TEMP_MON_START		0x1
+#define IPC_CMD_TEMP_MON_CFG		0x3
 #define IPC_CMD_TEMP_MON_GET		0x4
+#define IPC_CMD_TEMP_MON_CONTINUOUS	0x1
 
 #define AS21XXX_MDIO_AN_C22		0xffe0
 #define AS21XXX_AN_STATES1		0x8005
@@ -785,6 +789,126 @@ static const struct attribute_group as21xxx_phy_group = {
 	.attrs = as21xxx_phy_attrs,
 };
 
+#if IS_ENABLED(CONFIG_HWMON)
+static int aeon_temp_monitor_cmd(struct phy_device *phydev, u16 sub_cmd,
+				 u16 param, u16 *ret_data)
+{
+	u16 data[4];
+
+	data[0] = IPC_CFG_PARAM_DIRECT;
+	data[1] = IPC_CFG_PARAM_DIRECT_TEMP_MON;
+	data[2] = sub_cmd;
+	data[3] = param;
+
+	return aeon_ipc_send_msg(phydev, IPC_CMD_CFG_PARAM, data,
+				 sizeof(data), ret_data);
+}
+
+/* The monitor is a firmware function, so it has to be started again after
+ * every firmware load: at probe, on IPC recovery and on a watchdog reload.
+ */
+static void aeon_temp_monitor_enable(struct phy_device *phydev)
+{
+	/* aeon_ipc_send_msg() stores any reply in ret_data */
+	u16 ret_data[AEON_IPC_DATA_NUM_REGISTERS];
+	int ret;
+
+	ret = aeon_temp_monitor_cmd(phydev, IPC_CMD_TEMP_MON_CFG,
+				    IPC_CMD_TEMP_MON_CONTINUOUS, ret_data);
+	if (ret >= 0)
+		ret = aeon_temp_monitor_cmd(phydev, IPC_CMD_TEMP_MON_START, 0,
+					    ret_data);
+	if (ret < 0)
+		phydev_warn(phydev,
+			    "failed to enable temperature monitor: %d\n", ret);
+}
+
+static int aeon_get_temperature(struct phy_device *phydev, long *temp)
+{
+	u16 ret_data[AEON_IPC_DATA_NUM_REGISTERS] = { 0 };
+	s32 temp_fixed;
+	int ret;
+
+	ret = aeon_temp_monitor_cmd(phydev, IPC_CMD_TEMP_MON_GET, 0, ret_data);
+	if (ret < 0)
+		return ret;
+	if (ret < 3 * sizeof(u16))
+		return -ENODATA;
+
+	/* Signed 16.16 fixed point degrees Celsius in words 1 and 2 */
+	temp_fixed = (s32)((u32)ret_data[1] | ((u32)ret_data[2] << 16));
+	*temp = ((s64)temp_fixed * 1000) / 65536;
+
+	return 0;
+}
+
+static int as21xxx_hwmon_read(struct device *dev,
+			      enum hwmon_sensor_types type,
+			      u32 attr, int channel, long *value)
+{
+	struct phy_device *phydev = dev_get_drvdata(dev);
+	int ret;
+
+	if (type != hwmon_temp || attr != hwmon_temp_input)
+		return -EOPNOTSUPP;
+
+	/* Keep out of a watchdog or on-request firmware reload, which run
+	 * under phydev->lock.
+	 */
+	mutex_lock(&phydev->lock);
+	ret = aeon_get_temperature(phydev, value);
+	mutex_unlock(&phydev->lock);
+
+	return ret;
+}
+
+static umode_t as21xxx_hwmon_is_visible(const void *data,
+					enum hwmon_sensor_types type,
+					u32 attr, int channel)
+{
+	if (type == hwmon_temp && attr == hwmon_temp_input)
+		return 0444;
+
+	return 0;
+}
+
+static const struct hwmon_channel_info * const as21xxx_hwmon_info[] = {
+	HWMON_CHANNEL_INFO(temp, HWMON_T_INPUT),
+	NULL
+};
+
+static const struct hwmon_ops as21xxx_hwmon_ops = {
+	.is_visible	= as21xxx_hwmon_is_visible,
+	.read		= as21xxx_hwmon_read,
+};
+
+static const struct hwmon_chip_info as21xxx_hwmon_chip_info = {
+	.ops		= &as21xxx_hwmon_ops,
+	.info		= as21xxx_hwmon_info,
+};
+
+static int as21xxx_hwmon_probe(struct phy_device *phydev)
+{
+	struct device *hwmon_dev;
+
+	hwmon_dev = devm_hwmon_device_register_with_info(&phydev->mdio.dev,
+							 NULL, phydev,
+							 &as21xxx_hwmon_chip_info,
+							 NULL);
+
+	return PTR_ERR_OR_ZERO(hwmon_dev);
+}
+#else
+static void aeon_temp_monitor_enable(struct phy_device *phydev)
+{
+}
+
+static int as21xxx_hwmon_probe(struct phy_device *phydev)
+{
+	return 0;
+}
+#endif
+
 static int as21xxx_ipc_init(struct phy_device *phydev,
 			    struct as21xxx_priv *priv)
 {
@@ -794,7 +918,13 @@ static int as21xxx_ipc_init(struct phy_device *phydev,
 	if (ret)
 		return ret;
 
-	return aeon_ipc_get_fw_version(phydev);
+	ret = aeon_ipc_get_fw_version(phydev);
+	if (ret)
+		return ret;
+
+	aeon_temp_monitor_enable(phydev);
+
+	return 0;
 }
 
 /* The firmware answered the IPC when match_phy_device() loaded it, but
@@ -872,6 +1002,10 @@ static int as21xxx_probe(struct phy_device *phydev)
 	/* Enable PTP clk if not already Enabled */
 	ret = phy_set_bits_mmd(phydev, MDIO_MMD_VEND1, VEND1_PTP_CLK,
 			       VEND1_PTP_CLK_EN);
+	if (ret)
+		return ret;
+
+	ret = as21xxx_hwmon_probe(phydev);
 	if (ret)
 		return ret;
 
