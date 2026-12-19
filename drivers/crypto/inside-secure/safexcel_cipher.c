@@ -3609,6 +3609,7 @@ struct safexcel_alg_template safexcel_alg_rfc4106_gcm = {
 			.cra_alignmask = 0,
 			.cra_init = safexcel_rfc4106_gcm_cra_init,
 			.cra_exit = safexcel_aead_gcm_cra_exit,
+			.cra_module = THIS_MODULE,
 		},
 	},
 };
@@ -3654,6 +3655,7 @@ struct safexcel_alg_template safexcel_alg_rfc4543_gcm = {
 			.cra_alignmask = 0,
 			.cra_init = safexcel_rfc4543_gcm_cra_init,
 			.cra_exit = safexcel_aead_gcm_cra_exit,
+			.cra_module = THIS_MODULE,
 		},
 	},
 };
