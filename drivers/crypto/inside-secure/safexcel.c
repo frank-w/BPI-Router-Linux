@@ -455,17 +455,23 @@ retry_fw:
 
 	ipuesz = eip197_write_firmware(priv, fw[FW_IPUE]);
 
+	/* The images now live in the engine's program RAM */
+	for (j = 0; j < FW_NB; j++)
+		release_firmware(fw[j]);
+
 	if (eip197_start_firmware(priv, ipuesz, ifppsz, minifw)) {
 		dev_dbg(priv->dev, "Firmware loaded successfully\n");
 		return 0;
 	}
 
 	ret = -ENODEV;
+	goto retry_fw_minifw;
 
 release_fw:
 	for (j = 0; j < i; j++)
 		release_firmware(fw[j]);
 
+retry_fw_minifw:
 	if (!minifw) {
 		/* Retry with minifw path */
 		dev_dbg(priv->dev, "Firmware set not (fully) present or init failed, falling back to BCLA mode\n");
@@ -605,6 +611,15 @@ static int safexcel_hw_init(struct safexcel_crypto_priv *priv)
 	 */
 	if (priv->flags & SAFEXCEL_HW_EIP197) {
 		val = readl(EIP197_HIA_AIC(priv) + EIP197_HIA_MST_CTRL);
+		/*
+		 * MediaTek MT7988: the engine is not DMA coherent, so set
+		 * the HIA AXI read/write cache attributes to 3 (bufferable,
+		 * modifiable, non-cacheable) as the vendor driver does.
+		 */
+		val &= ~(EIP197_MST_CTRL_RD_CACHE(0xf) |
+			 EIP197_MST_CTRL_WD_CACHE(0xf));
+		val |= EIP197_MST_CTRL_RD_CACHE(3) |
+		       EIP197_MST_CTRL_WD_CACHE(3);
 		val |= EIP197_MST_CTRL_TX_MAX_CMD(5);
 		writel(val, EIP197_HIA_AIC(priv) + EIP197_HIA_MST_CTRL);
 	}
@@ -795,6 +810,14 @@ static int safexcel_hw_init(struct safexcel_crypto_priv *priv)
 		ret = eip197_load_firmwares(priv);
 		if (ret)
 			return ret;
+	}
+
+	/* Force the engine clocks on, as the MediaTek vendor driver does */
+	if (priv->flags & SAFEXCEL_HW_EIP197) {
+		writel(0xffffffff,
+		       EIP197_HIA_GEN_CFG(priv) + EIP197_FORCE_CLOCK_ON);
+		writel(0xffffffff,
+		       EIP197_HIA_GEN_CFG(priv) + EIP197_FORCE_CLOCK_ON2);
 	}
 
 	return safexcel_hw_setup_cdesc_rings(priv) ?:
