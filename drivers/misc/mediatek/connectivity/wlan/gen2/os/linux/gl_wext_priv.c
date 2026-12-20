@@ -2749,10 +2749,6 @@ int priv_driver_set_miracast(IN struct net_device *prNetDev, IN char *pcCommand,
 		if (u4Ret)
 			DBGLOG(REQ, LOUD, "parse pcCommand error u4Ret=%d\n", u4Ret);
 
-		if (g_ucMiracastMode == ucMode)
-			;
-			/* XXX: continue or skip */
-
 		g_ucMiracastMode = ucMode;
 		prMsgWfdCfgUpdate = cnmMemAlloc(prAdapter, RAM_TYPE_MSG, sizeof(MSG_WFD_CONFIG_SETTINGS_CHANGED_T));
 

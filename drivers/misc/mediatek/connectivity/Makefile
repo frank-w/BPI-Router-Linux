@@ -26,6 +26,7 @@ endif
 #    subdir-ccflags-y += -DWMT_IDC_SUPPORT=0
 #endif
     subdir-ccflags-y += -DMTK_WCN_WMT_STP_EXP_SYMBOL_ABSTRACT
+    subdir-ccflags-y += -Wno-missing-prototypes -Wno-missing-declarations
 
     obj-y += common/
     obj-$(CONFIG_MTK_COMBO_WIFI) += wlan/

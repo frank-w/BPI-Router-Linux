@@ -370,7 +370,8 @@ static inline VOID secFsmTrans_RESPONDER_PORT_BLOCKED_to_CHECK_OK(IN P_ADAPTER_T
 *
 * \param[in] prSta            Pointer to the Sta record
 *
-* \return -
+* \return WLAN_STATUS_SUCCESS if the state transition succeeds,
+*         WLAN_STATUS_FAILURE otherwise
 */
 /*----------------------------------------------------------------------------*/
 static inline VOID secFsmTrans_CHECK_OK_to_SEND_EAPOL(IN P_ADAPTER_T prAdapter, IN P_STA_RECORD_T prSta)
@@ -977,7 +978,7 @@ secFsmEventEapolTxDone(IN P_ADAPTER_T prAdapter, IN P_STA_RECORD_T prStaRec, IN 
 * \note after receive deauth frame, callback function call this
 */
 /*----------------------------------------------------------------------------*/
-VOID
+WLAN_STATUS
 secFsmEventDeauthTxDone(IN P_ADAPTER_T prAdapter, IN P_MSDU_INFO_T prMsduInfo, IN ENUM_TX_RESULT_CODE_T rTxDoneStatus)
 {
 	P_STA_RECORD_T prStaRec;
@@ -994,12 +995,12 @@ secFsmEventDeauthTxDone(IN P_ADAPTER_T prAdapter, IN P_MSDU_INFO_T prMsduInfo, I
 	ASSERT(prStaRec);
 
 	if (!prStaRec)
-		return;
+		return WLAN_STATUS_FAILURE;
 
 	if (!IS_STA_IN_AIS(prStaRec)) {
 		DBGLOG(RSN, INFO, "Counter Measure should occur at AIS network!!\n");
 		/* ASSERT(0); */
-		return;
+		return WLAN_STATUS_FAILURE;
 	}
 
 	prSecInfo = (P_SEC_INFO_T) &prStaRec->rSecInfo;
@@ -1022,8 +1023,10 @@ secFsmEventDeauthTxDone(IN P_ADAPTER_T prAdapter, IN P_MSDU_INFO_T prMsduInfo, I
 
 	default:
 		ASSERT(0);
-		break;
+		return WLAN_STATUS_FAILURE;
 	}
+
+	return WLAN_STATUS_SUCCESS;
 
 }				/* secFsmRunEventDeauthTxDone */
 

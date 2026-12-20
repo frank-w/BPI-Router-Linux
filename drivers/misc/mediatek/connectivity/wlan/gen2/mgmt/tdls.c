@@ -4155,7 +4155,7 @@ TDLS_STATUS TdlsexKeyHandle(ADAPTER_T *prAdapter, PARAM_KEY_T *prNewKey)
 
 			/* 16 Nov 21:49 2012 http://permalink.gmane.org/gmane.linux.kernel.wireless.general/99712 */
 			cfg80211_tdls_oper_request(prAdapter->prGlueInfo->prDevHandler,
-						   prStaRec->aucMacAddr, TDLS_FRM_ACTION_TEARDOWN,
+						   prStaRec->aucMacAddr, NL80211_TDLS_TEARDOWN,
 						   TDLS_REASON_CODE_UNSPECIFIED, GFP_ATOMIC);
 			return TDLS_STATUS_SUCCESS;
 		}
@@ -4547,7 +4547,7 @@ TDLS_STATUS TdlsexPeerAdd(ADAPTER_T *prAdapter, VOID *pvSetBuffer, UINT_32 u4Set
 
 			/* 16 Nov 21:49 2012 http://permalink.gmane.org/gmane.linux.kernel.wireless.general/99712 */
 			cfg80211_tdls_oper_request(prAdapter->prGlueInfo->prDevHandler,
-						   prStaRec->aucMacAddr, TDLS_FRM_ACTION_TEARDOWN,
+						   prStaRec->aucMacAddr, NL80211_TDLS_TEARDOWN,
 						   TDLS_REASON_CODE_UNSPECIFIED, GFP_ATOMIC);
 
 			DBGLOG(TDLS, TRACE,
@@ -4898,7 +4898,8 @@ BOOLEAN TdlsexRxFrameDrop(GLUE_INFO_T *prGlueInfo, UINT_8 *pPkt)
 		   "No FTIE in TDLS Teardown" and it will not tear down the link
 		 */
 		cfg80211_tdls_oper_request(prGlueInfo->prDevHandler,
-					   pPkt + 6, TDLS_FRM_ACTION_TEARDOWN, *(pPkt + 13 + 4), GFP_ATOMIC);
+					   pPkt + 6, NL80211_TDLS_TEARDOWN,
+					   *(pPkt + 13 + 4), GFP_ATOMIC);
 	}
 #if 0				/* pass all to supplicant except same thing is handled in supplicant */
 	if (((*(pPkt + 13 + 3)) == TDLS_FRM_ACTION_PTI) ||
@@ -5169,7 +5170,7 @@ VOID TdlsexTxQuotaCheck(GLUE_INFO_T *prGlueInfo, STA_RECORD_T *prStaRec, UINT8 F
 			   "No FTIE in TDLS Teardown" and it will not tear down the link
 			 */
 			cfg80211_tdls_oper_request(prGlueInfo->prDevHandler,
-						   prStaRec->aucMacAddr, TDLS_FRM_ACTION_TEARDOWN,
+						   prStaRec->aucMacAddr, NL80211_TDLS_TEARDOWN,
 						   TDLS_REASON_CODE_UNREACHABLE, GFP_ATOMIC);
 		}
 	}

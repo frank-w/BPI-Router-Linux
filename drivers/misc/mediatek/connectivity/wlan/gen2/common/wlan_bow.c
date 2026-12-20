@@ -3279,7 +3279,7 @@ BOOLEAN bowGetBowTableContent(IN P_ADAPTER_T prAdapter, IN UINT_8 ucBowTableIdx,
 			arBowTable[ucBowTableIdx].fgIsValid);
 		DBGLOG(BOW, INFO, "GET State [%d]\n", arBowTable[ucBowTableIdx].eState);
 #endif
-		prBowTable = &(arBowTable[ucBowTableIdx]);
+		kalMemCopy(prBowTable, &arBowTable[ucBowTableIdx], sizeof(*prBowTable));
 		KAL_RELEASE_SPIN_LOCK(prAdapter, SPIN_LOCK_BOW_TABLE);
 
 		return TRUE;

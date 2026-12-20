@@ -810,7 +810,9 @@ BOOLEAN kalDevRegRead(IN GLUE_INFO_T *GlueInfo, IN UINT_32 RegOffset, OUT UINT_3
 	*pu4Value = HIF_REG_READL(HifInfo, RegOffset);
 
 	if ((RegOffset == MCR_WRDR0) || (RegOffset == MCR_WRDR1))
-		HIF_DBG(("[WiFi/HIF] kalDevRegRead from Data Port 0 or 1\n"));
+		do {
+			HIF_DBG(("[WiFi/HIF] %s from Data Port 0 or 1\n", __func__));
+		} while (0);
 
 	return TRUE;
 
@@ -842,7 +844,9 @@ BOOLEAN kalDevRegWrite(IN GLUE_INFO_T *GlueInfo, IN UINT_32 RegOffset, IN UINT_3
 	HIF_REG_WRITEL(HifInfo, RegOffset, RegValue);
 
 	if ((RegOffset == MCR_WTDR0) || (RegOffset == MCR_WTDR1))
-		HIF_DBG(("[WiFi/HIF] kalDevRegWrite to Data Port 0 or 1\n"));
+		do {
+			HIF_DBG(("[WiFi/HIF] %s to Data Port 0 or 1\n", __func__));
+		} while (0);
 
 	return TRUE;
 

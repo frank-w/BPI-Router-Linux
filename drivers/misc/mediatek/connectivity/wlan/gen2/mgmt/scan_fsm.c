@@ -464,7 +464,10 @@ VOID scnSendScanReqExtCh(IN P_ADAPTER_T prAdapter)
 	else if (prCmdScanReq->ucSSIDType >= BIT(4)) /* ssid type is wrong */
 		kalSendAeeWarning("wlan", "wrong ssid type %d", prCmdScanReq->ucSSIDType);
 	else if (prCmdScanReq->ucSSIDLength > 32)
-		kalSendAeeWarning("wlan", "wrong ssid length %d", prCmdScanReq->ucSSIDLength);
+		do {
+			kalSendAeeWarning("wlan", "wrong ssid length %d",
+					  prCmdScanReq->ucSSIDLength);
+		} while (0);
 
 	kalMemFree(prCmdScanReq, VIR_MEM_TYPE, sizeof(CMD_SCAN_REQ_EXT_CH));
 }
@@ -569,7 +572,10 @@ VOID scnSendScanReq(IN P_ADAPTER_T prAdapter)
 		else if (prCmdScanReq->ucSSIDType >= BIT(4)) /* ssid type is wrong */
 			kalSendAeeWarning("wlan", "wrong ssid type %d", prCmdScanReq->ucSSIDType);
 		else if (prCmdScanReq->ucSSIDLength > 32)
-			kalSendAeeWarning("wlan", "wrong ssid length %d", prCmdScanReq->ucSSIDLength);
+			do {
+				kalSendAeeWarning("wlan", "wrong ssid length %d",
+						  prCmdScanReq->ucSSIDLength);
+			} while (0);
 
 		kalMemFree(prCmdScanReq, VIR_MEM_TYPE, sizeof(CMD_SCAN_REQ));
 	}
@@ -666,7 +672,10 @@ VOID scnSendScanReqV2ExtCh(IN P_ADAPTER_T prAdapter)
 	else if (prCmdScanReq->ucNetworkType >= NETWORK_TYPE_INDEX_NUM)
 		kalSendAeeWarning("wlan", "wrong network type %d", prCmdScanReq->ucNetworkType);
 	else if (prCmdScanReq->ucSSIDType >= BIT(4)) /* ssid type is wrong */
-		kalSendAeeWarning("wlan", "wrong ssid type %d", prCmdScanReq->ucSSIDType);
+		do {
+			kalSendAeeWarning("wlan", "wrong ssid type %d",
+					  prCmdScanReq->ucSSIDType);
+		} while (0);
 
 	kalMemFree(prCmdScanReq, VIR_MEM_TYPE, sizeof(CMD_SCAN_REQ_V2_EXT_CH));
 }
@@ -766,7 +775,10 @@ VOID scnSendScanReqV2(IN P_ADAPTER_T prAdapter)
 		else if (prCmdScanReq->ucNetworkType >= NETWORK_TYPE_INDEX_NUM)
 			kalSendAeeWarning("wlan", "wrong network type %d", prCmdScanReq->ucNetworkType);
 		else if (prCmdScanReq->ucSSIDType >= BIT(4)) /* ssid type is wrong */
-			kalSendAeeWarning("wlan", "wrong ssid type %d", prCmdScanReq->ucSSIDType);
+			do {
+				kalSendAeeWarning("wlan", "wrong ssid type %d",
+						  prCmdScanReq->ucSSIDType);
+			} while (0);
 
 		kalMemFree(prCmdScanReq, VIR_MEM_TYPE, sizeof(CMD_SCAN_REQ_V2));
 	}

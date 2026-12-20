@@ -34,6 +34,7 @@
 #include "stp_exp.h"
 #include "wmt_exp.h"
 
+MODULE_DESCRIPTION("MediaTek WCN Bluetooth character device");
 MODULE_LICENSE("Dual BSD/GPL");
 
 #ifdef MTK_BT_HCI
