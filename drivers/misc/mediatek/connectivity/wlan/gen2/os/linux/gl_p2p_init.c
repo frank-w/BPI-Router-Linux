@@ -169,8 +169,6 @@ void p2pHandleSystemSuspend(void)
 	       ip6[4], ip6[5], ip6[6], ip6[7], ip6[8], ip6[9], ip6[10], ip6[11], ip6[12], ip6[13], ip6[14], ip6[15]);
 	/* todo: traverse between list to find whole sets of IPv6 addresses */
 
-	if (!((ip6[0] == 0) && (ip6[1] == 0) && (ip6[2] == 0) && (ip6[3] == 0) && (ip6[4] == 0) && (ip6[5] == 0)))
-		; /* Do nothing */
 #endif
 	/* <7> set up the ARP filter */
 	{

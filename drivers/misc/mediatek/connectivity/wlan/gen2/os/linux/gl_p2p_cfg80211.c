@@ -1449,7 +1449,9 @@ int mtk_p2p_cfg80211_set_channel(IN struct wiphy *wiphy,
 		DBGLOG(P2P, TRACE, "mtk_p2p_cfg80211_set_channel.\n");
 
 		prGlueInfo = *((P_GLUE_INFO_T *) wiphy_priv(wiphy));
-		mtk_p2p_cfg80211func_channel_format_switch(chandef->chan, chandef->width, &rRfChnlInfo, NULL);
+		mtk_p2p_cfg80211func_channel_format_switch(chandef->chan,
+							   cfg80211_get_chandef_type(chandef),
+							   &rRfChnlInfo, NULL);
 		p2pFuncSetChannel(prGlueInfo->prAdapter, &rRfChnlInfo);
 
 		i4Rslt = 0;

@@ -482,10 +482,6 @@ wlanoidSetRemoveP2PKey(IN P_ADAPTER_T prAdapter,
 		return WLAN_STATUS_INVALID_DATA;
 	}
 
-	/* There should not be any key operation for P2P Device */
-	if (kalP2PGetRole(prAdapter->prGlueInfo) == 0)
-		; /* return WLAN_STATUS_NOT_ACCEPTED; */
-
 	kalMemZero((PUINT_8) &rCmdKey, sizeof(CMD_802_11_KEY));
 
 	rCmdKey.ucAddRemove = 0;	/* remove */

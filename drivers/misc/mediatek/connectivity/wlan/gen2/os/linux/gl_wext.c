@@ -2533,7 +2533,8 @@ wext_set_txpow(IN struct net_device *prNetDev,
 		wlanSetAcpiState(prGlueInfo->prAdapter, ePowerState);
 	}
 
-	prGlueInfo->ePowerState = ePowerState;
+	prGlueInfo->ePowerState = (ePowerState == ACPI_STATE_D3) ?
+				  ParamDeviceStateD3 : ParamDeviceStateD0;
 
 	return ret;
 }				/* wext_set_txpow */

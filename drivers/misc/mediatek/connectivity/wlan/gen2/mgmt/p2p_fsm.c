@@ -2361,7 +2361,7 @@ VOID p2pFsmRunEventJoinComplete(IN P_ADAPTER_T prAdapter, IN P_MSG_HDR_T prMsgHd
 				/* p2pIndicationOfMediaStateToHost(prAdapter, PARAM_MEDIA_STATE_CONNECTED, */
 				/* prStaRec->aucMacAddr); */
 				if (prP2pFsmInfo->prTargetBss)
-					scanReportBss2Cfg80211(prAdapter, OP_MODE_P2P_DEVICE,
+					scanReportBss2Cfg80211(prAdapter, BSS_TYPE_P2P_DEVICE,
 							       prP2pFsmInfo->prTargetBss);
 				kalP2PGCIndicateConnectionStatus(prAdapter->prGlueInfo,
 								 &prP2pFsmInfo->rConnReqInfo,
