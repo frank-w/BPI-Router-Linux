@@ -1159,13 +1159,19 @@ struct ieee80211_channel *kalP2pFuncGetChannelEntry(IN P_GL_P2P_INFO_T prP2pInfo
 	do {
 		if ((prP2pInfo == NULL) || (prChannelInfo == NULL))
 			break;
+		if ((prP2pInfo->prWdev == NULL) || (prP2pInfo->prWdev->wiphy == NULL))
+			break;
 		bands = &prP2pInfo->prWdev->wiphy->bands[0];
 		switch (prChannelInfo->eBand) {
 		case BAND_2G4:
+			if (bands[NL80211_BAND_2GHZ] == NULL)
+				break;
 			prTargetChannelEntry = bands[NL80211_BAND_2GHZ]->channels;
 			u4TblSize = bands[NL80211_BAND_2GHZ]->n_channels;
 			break;
 		case BAND_5G:
+			if (bands[NL80211_BAND_5GHZ] == NULL)
+				break;
 			prTargetChannelEntry = bands[NL80211_BAND_5GHZ]->channels;
 			u4TblSize = bands[NL80211_BAND_5GHZ]->n_channels;
 			break;
