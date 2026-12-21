@@ -1007,6 +1007,8 @@ function prepare_SD {
 		cp utils/firmware/mediatek/mt7623/ROMv2_lm_patch_1_1_hdr.bin "$fwdir/"
 		cp utils/firmware/mediatek/mt7623/WIFI_RAM_CODE_7623 "$fwdir/"
 		cp utils/firmware/mediatek/mt7623/nvram/WIFI "$SD/BPI-ROOT/etc/firmware/nvram/"
+		mkdir -p "$SD/BPI-ROOT/usr/sbin"
+		cp utils/wifi.sh "$SD/BPI-ROOT/usr/sbin"
 	fi
 }
 
