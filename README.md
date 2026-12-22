@@ -1,6 +1,6 @@
 # Kernel 7.4 for BananaPi R2/R64/R2Pro/R3/R4/R4Lite/R4Pro 4e+8x
 
-![CI](https://github.com/frank-w/BPI-Router-Linux/workflows/CI/badge.svg?branch=7.4-main)
+[![CI](https://github.com/frank-w/BPI-Router-Linux/actions/workflows/build.yml/badge.svg?branch=7.4-main)](https://github.com/frank-w/BPI-Router-Linux/actions/workflows/build.yml?query=branch%3A7.4-main)
 
 ## Requirements
 
