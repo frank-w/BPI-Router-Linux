@@ -879,7 +879,7 @@ function build {
 				cp $builddir/${IMAGE%.*}* ${IMAGE%/*}
 				cp $builddir/${DTBFILE%/*}/*.dtb ${DTBFILE%/*}
 				cp $builddir/$DTBFILE $board.dtb
-				cp $builddir/${DTBFILE%/*}/*.dtbo ${DTBFILE%/*}
+				cp $builddir/${DTBFILE%/*}/*.dtbo ${DTBFILE%/*} 2>/dev/null
 			elif [[ -e $DTBFILE ]];then
 				cp $DTBFILE $board.dtb
 			fi
