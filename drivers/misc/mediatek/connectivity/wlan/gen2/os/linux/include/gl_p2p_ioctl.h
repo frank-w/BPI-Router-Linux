@@ -491,7 +491,7 @@ int mtk_p2p_cfg80211_add_key(struct wiphy *wiphy,
 #endif
 			     int link_id,
 			     u8 key_index,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 			     enum nl80211_key_type type,
 #else
 			     bool pairwise,
@@ -506,7 +506,7 @@ int mtk_p2p_cfg80211_get_key(struct wiphy *wiphy,
 #endif
 			     int link_id,
 			     u8 key_index,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 			     enum nl80211_key_type type,
 #else
 			     bool pairwise,
@@ -521,7 +521,7 @@ int mtk_p2p_cfg80211_del_key(struct wiphy *wiphy,
 			     struct net_device *ndev,
 #endif
 			     int link_id, u8 key_index,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
 			     enum nl80211_key_type type,
 #else
 			     bool pairwise,
