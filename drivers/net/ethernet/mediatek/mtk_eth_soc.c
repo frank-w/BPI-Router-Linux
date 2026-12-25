@@ -2617,10 +2617,10 @@ rx_done:
 	atomic_add(done, &eth->rx_packets);
 	atomic_add(bytes, &eth->rx_bytes);
 
+	spin_lock(&eth->dim_lock);
 	dim_update_sample(atomic_read(&eth->rx_events),
 			  atomic_read(&eth->rx_packets),
 			  atomic_read(&eth->rx_bytes), &dim_sample);
-	spin_lock(&eth->dim_lock);
 	net_dim(&eth->rx_dim, &dim_sample);
 	spin_unlock(&eth->dim_lock);
 
