@@ -2978,8 +2978,15 @@ static void sta_set_link_sinfo(struct sta_info *sta,
 			ieee80211_ave_rssi(&sdata->vif, -1);
 	}
 
-	if (ieee80211_hw_check(&sta->local->hw, SIGNAL_DBM) ||
-	    ieee80211_hw_check(&sta->local->hw, SIGNAL_UNSPEC)) {
+	/*
+	 * A link that has not received a frame with a signal value yet has no
+	 * signal: reporting last_signal (0) would win the best-of-links MLD
+	 * signal in cfg80211. Frames can arrive without one (the driver sets
+	 * RX_FLAG_NO_SIGNAL_VAL), so check the value rather than last_rx.
+	 */
+	if ((ieee80211_hw_check(&sta->local->hw, SIGNAL_DBM) ||
+	     ieee80211_hw_check(&sta->local->hw, SIGNAL_UNSPEC)) &&
+	    last_rxstats->last_signal) {
 		if (!(link_sinfo->filled & BIT_ULL(NL80211_STA_INFO_SIGNAL))) {
 			link_sinfo->signal = (s8)last_rxstats->last_signal;
 			link_sinfo->filled |= BIT_ULL(NL80211_STA_INFO_SIGNAL);
