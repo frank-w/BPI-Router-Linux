@@ -1245,6 +1245,15 @@ u32 mt7996_wed_init_buf(void *ptr, dma_addr_t phys, int token_id)
 }
 
 static void
+mt7996_tx_ba_start(struct ieee80211_link_sta *link_sta,
+		   struct mt76_wcid *wcid, u8 tid)
+{
+	if (!test_and_set_bit(tid, &wcid->ampdu_state) &&
+	    ieee80211_start_tx_ba_session(link_sta->sta, tid, 0))
+		clear_bit(tid, &wcid->ampdu_state);
+}
+
+static void
 mt7996_tx_check_aggr(struct ieee80211_link_sta *link_sta,
 		     struct mt76_wcid *wcid, struct sk_buff *skb)
 {
@@ -1276,9 +1285,31 @@ mt7996_tx_check_aggr(struct ieee80211_link_sta *link_sta,
 	if (unlikely(fc != (IEEE80211_FTYPE_DATA | IEEE80211_STYPE_QOS_DATA)))
 		return;
 
-	if (!test_and_set_bit(tid, &wcid->ampdu_state) &&
-	    ieee80211_start_tx_ba_session(link_sta->sta, tid, 0))
-		clear_bit(tid, &wcid->ampdu_state);
+	mt7996_tx_ba_start(link_sta, wcid, tid);
+}
+
+/*
+ * The frames that the PPE hands to WED never reach
+ * mt7996_txwi_free(), so their TID gets no session from
+ * mt7996_tx_check_aggr(). Start it from the PPDU TX status of these frames.
+ */
+static void
+mt7996_txs_check_aggr(struct ieee80211_sta *sta, struct mt76_wcid *wcid,
+		      u8 tid)
+{
+	struct mt7996_sta *msta = (struct mt7996_sta *)sta->drv_priv;
+	struct ieee80211_link_sta *link_sta;
+
+	if (!sta->wme || wcid->link_id >= IEEE80211_MLD_MAX_NUM_LINKS)
+		return;
+
+	link_sta = rcu_dereference(sta->link[wcid->link_id]);
+	if (!link_sta ||
+	    !(link_sta->ht_cap.ht_supported || link_sta->he_cap.has_he))
+		return;
+
+	/* AMPDU state is stored in the primary link */
+	mt7996_tx_ba_start(link_sta, &msta->deflink.wcid, tid);
 }
 
 static void
@@ -1476,12 +1507,14 @@ mt7996_mac_add_txs_skb(struct mt7996_dev *dev, struct mt76_wcid *wcid,
 	struct ieee80211_supported_band *sband;
 	struct mt76_dev *mdev = &dev->mt76;
 	struct mt76_phy *mphy;
+	struct ieee80211_sta *ba_sta = NULL;
 	struct ieee80211_tx_info *info;
 	struct sk_buff_head list;
 	struct rate_info rate = {};
 	struct sk_buff *skb = NULL;
 	bool cck = false;
 	u32 txrate, txs, mode, stbc;
+	u8 tid = 0;
 
 	txs = le32_to_cpu(txs_data[0]);
 
@@ -1505,11 +1538,14 @@ mt7996_mac_add_txs_skb(struct mt7996_dev *dev, struct mt76_wcid *wcid,
 
 	if (mtk_wed_device_active(&dev->mt76.mmio.wed) && wcid->sta) {
 		struct ieee80211_sta *sta;
-		u8 tid;
 
 		sta = wcid_to_sta(wcid);
 		tid = FIELD_GET(MT_TXS0_TID, txs);
 		ieee80211_refresh_tx_agg_session_timer(sta, tid);
+
+		/* only data frames carry MT_PACKET_ID_WED */
+		if (pid == MT_PACKET_ID_WED)
+			ba_sta = sta;
 	}
 
 	txrate = FIELD_GET(MT_TXS0_TX_RATE, txs);
@@ -1615,6 +1651,9 @@ out:
 	if (skb)
 		mt76_tx_status_skb_done(mdev, skb, &list);
 	mt76_tx_status_unlock(mdev, &list);
+
+	if (ba_sta)
+		mt7996_txs_check_aggr(ba_sta, wcid, tid);
 
 	return !!skb;
 }
