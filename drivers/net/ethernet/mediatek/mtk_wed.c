@@ -2452,7 +2452,9 @@ mtk_wed_attach(struct mtk_wed_device *dev)
 	RCU_LOCKDEP_WARN(!rcu_read_lock_held(),
 			 "mtk_wed_attach without holding the RCU read lock");
 
-	if (!try_module_get(THIS_MODULE))
+	if ((dev->wlan.bus_type == MTK_WED_BUS_PCIE &&
+	     pci_domain_nr(dev->wlan.pci_dev->bus) >= ARRAY_SIZE(hw_list)) ||
+	    !try_module_get(THIS_MODULE))
 		ret = -ENODEV;
 
 	rcu_read_unlock();
