@@ -3638,23 +3638,6 @@ static void mtk_rss_uninit(struct mtk_eth *eth)
 	mtk_w32(eth, val, reg_map->pdma.rss_glo_cfg);
 }
 
-static netdev_features_t mtk_fix_features(struct net_device *dev,
-					  netdev_features_t features)
-{
-	if (!(features & NETIF_F_LRO)) {
-		struct mtk_mac *mac = netdev_priv(dev);
-		int ip_cnt = mtk_hwlro_get_ip_cnt(mac);
-
-		if (ip_cnt) {
-			netdev_info(dev, "RX flow is programmed, LRO should keep on\n");
-
-			features |= NETIF_F_LRO;
-		}
-	}
-
-	return features;
-}
-
 static int mtk_set_features(struct net_device *dev, netdev_features_t features)
 {
 	netdev_features_t diff = dev->features ^ features;
@@ -5659,7 +5642,6 @@ static const struct net_device_ops mtk_netdev_ops = {
 	.ndo_change_mtu		= mtk_change_mtu,
 	.ndo_tx_timeout		= mtk_tx_timeout,
 	.ndo_get_stats64        = mtk_get_stats64,
-	.ndo_fix_features	= mtk_fix_features,
 	.ndo_set_features	= mtk_set_features,
 #ifdef CONFIG_NET_POLL_CONTROLLER
 	.ndo_poll_controller	= mtk_poll_controller,
