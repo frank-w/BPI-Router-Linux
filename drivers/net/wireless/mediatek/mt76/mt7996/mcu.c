@@ -3164,6 +3164,7 @@ int mt7996_mcu_add_beacon(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 			  struct ieee80211_bss_conf *link_conf, bool enabled)
 {
 	struct mt7996_dev *dev = mt7996_hw_dev(hw);
+	struct mt7996_vif *mvif = (struct mt7996_vif *)vif->drv_priv;
 	struct mt7996_vif_link *link = mt7996_vif_conf_link(dev, vif, link_conf);
 	struct mt76_phy *mphy = link ? mt76_vif_link_phy(&link->mt76) : NULL;
 	struct mt76_vif_link *mlink = link ? &link->mt76 : NULL;
@@ -3179,6 +3180,12 @@ int mt7996_mcu_add_beacon(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
 
 	if (!mlink)
 		return -EINVAL;
+
+	/* After a full reset the firmware does not know the BSS until mac80211
+	 * adds the link again. mac80211 enables the beacon after that.
+	 */
+	if (!(mvif->mt76.valid_links & BIT(link_conf->link_id)))
+		return 0;
 
 	if (mphy && mphy->offchannel)
 		enabled = false;
