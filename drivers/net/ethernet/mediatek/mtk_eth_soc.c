@@ -833,11 +833,9 @@ static int mtk_mac_finish(struct phylink_config *config, unsigned int mode,
 	return 0;
 }
 
-static void mtk_mac_link_down(struct phylink_config *config, unsigned int mode,
-			      phy_interface_t interface)
+static void mtk_mac_force_link_down(struct mtk_mac *mac,
+				    phy_interface_t interface)
 {
-	struct mtk_mac *mac = container_of(config, struct mtk_mac,
-					   phylink_config);
 	struct mtk_eth *eth = mac->hw;
 
 	if (!mtk_interface_mode_is_xgmii(mac->hw, interface)) {
@@ -857,6 +855,15 @@ static void mtk_mac_link_down(struct phylink_config *config, unsigned int mode,
 		else
 			mtk_m32(mac->hw, MTK_XGMAC_FORCE_LINK(mac->id), 0, MTK_XGMAC_STS(mac->id));
 	}
+}
+
+static void mtk_mac_link_down(struct phylink_config *config, unsigned int mode,
+			      phy_interface_t interface)
+{
+	struct mtk_mac *mac = container_of(config, struct mtk_mac,
+					   phylink_config);
+
+	mtk_mac_force_link_down(mac, interface);
 }
 
 static void mtk_set_max_mtu(struct mtk_mac *mac)
@@ -5130,10 +5137,11 @@ static void mtk_prepare_for_reset(struct mtk_eth *eth)
 	/* disable NETSYS interrupts */
 	mtk_w32(eth, 0, MTK_FE_INT_ENABLE);
 
-	/* force link down GMAC */
-	for (i = 0; i < 2; i++) {
-		val = mtk_r32(eth, MTK_MAC_MCR(i)) & ~MAC_MCR_FORCE_LINK;
-		mtk_w32(eth, val, MTK_MAC_MCR(i));
+	/* force link down every MAC, GMAC3 and the XGMACs included */
+	for (i = 0; i < MTK_MAX_DEVS; i++) {
+		if (eth->mac[i])
+			mtk_mac_force_link_down(eth->mac[i],
+						eth->mac[i]->interface);
 	}
 }
 
