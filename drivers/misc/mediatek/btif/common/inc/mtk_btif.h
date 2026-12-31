@@ -14,7 +14,6 @@
 #ifndef __MTK_BTIF_H_
 #define __MTK_BTIF_H_
 
-#include <linux/version.h>
 #include <linux/module.h>
 #include <linux/types.h>
 #include <linux/mutex.h>

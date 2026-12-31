@@ -30,8 +30,6 @@
 
 #define MODULE_AHB_DMA
 
-#include <linux/version.h>	/* constant of kernel version */
-
 #include <linux/kernel.h>	/* bitops.h */
 
 #include <linux/timer.h>	/* struct timer_list */

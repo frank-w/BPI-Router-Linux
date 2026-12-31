@@ -45,6 +45,7 @@
 *                    E X T E R N A L   R E F E R E N C E S
 ********************************************************************************
 */
+#include <linux/version.h>
 #include "gl_os.h"
 #include "debug.h"
 #include "wlan_lib.h"

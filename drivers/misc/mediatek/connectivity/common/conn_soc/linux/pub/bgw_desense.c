@@ -12,7 +12,6 @@
 * If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include <linux/version.h>
 #include <linux/netlink.h>
 #include <linux/kernel.h>
 #include <linux/module.h>

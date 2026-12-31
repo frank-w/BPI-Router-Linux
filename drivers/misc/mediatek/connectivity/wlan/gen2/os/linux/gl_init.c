@@ -667,6 +667,7 @@
 *                    E X T E R N A L   R E F E R E N C E S
 ********************************************************************************
 */
+#include <linux/version.h>
 #include "gl_os.h" //also in gl_kal.c //drivers/misc/mediatek/connectivity/wlan/gen2/os/linux/include/gl_os.h
 #include "wlan_lib.h"
 #include "gl_wext.h" //also in gl_kal.c

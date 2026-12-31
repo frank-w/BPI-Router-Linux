@@ -101,7 +101,6 @@
 *                    E X T E R N A L   R E F E R E N C E S
 ********************************************************************************
 */
-#include <linux/version.h>
 #include <linux/init.h>
 #include <linux/types.h>
 #include <linux/module.h>

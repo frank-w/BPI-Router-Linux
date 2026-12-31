@@ -524,8 +524,6 @@
 *                    E X T E R N A L   R E F E R E N C E S
 ********************************************************************************
 */
-#include <linux/version.h>	/* constant of kernel version */
-
 #include <linux/kernel.h>	/* bitops.h */
 
 #include <linux/timer.h>	/* struct timer_list */

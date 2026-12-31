@@ -559,6 +559,7 @@
 *                    E X T E R N A L   R E F E R E N C E S
 ********************************************************************************
 */
+#include <linux/version.h>
 #include <linux/poll.h>
 #include <linux/kmod.h>
 
