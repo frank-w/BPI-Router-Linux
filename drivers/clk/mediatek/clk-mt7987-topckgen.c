@@ -270,4 +270,5 @@ static struct platform_driver clk_mt7987_topckgen_drv = {
 	},
 };
 module_platform_driver(clk_mt7987_topckgen_drv);
+MODULE_DESCRIPTION("MediaTek MT7987 top clock generators driver");
 MODULE_LICENSE("GPL");
