@@ -734,6 +734,9 @@ enum offs_rev {
 #define MT_ADIE_VERSION_MASK			GENMASK(15, 0)
 #define MT_ADIE_CHIP_ID_MASK			GENMASK(31, 16)
 
+/* mode of the pads, 4 bits per GPIO */
+#define MT_PAD_MODE(_gpio)			(0x70005300 + ((_gpio) / 8) * 0x10)
+
 #define MT_PAD_GPIO				0x700056f0
 #define MT_PAD_GPIO_ADIE_COMB			GENMASK(16, 15)
 #define MT_PAD_GPIO_2ADIE_TBTC			BIT(19)
