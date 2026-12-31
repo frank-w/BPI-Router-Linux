@@ -1644,6 +1644,8 @@ struct mtk_mac {
 	int				hwlro_ip_cnt;
 	unsigned int			syscfg0;
 	struct notifier_block		device_notifier;
+	/* set by a successful mtk_open(), cleared by mtk_stop() */
+	bool				opened;
 };
 
 extern u32 mtk_hwlro_stats_ebl;
