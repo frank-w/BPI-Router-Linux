@@ -4184,6 +4184,7 @@ static int mtk_open(struct net_device *dev)
 
 	phylink_start(mac->phylink);
 	netif_tx_start_all_queues(dev);
+	mac->opened = true;
 
 	if (mtk_is_netsys_v2_or_greater(eth))
 		return 0;
@@ -4288,6 +4289,17 @@ static int mtk_stop(struct net_device *dev)
 {
 	struct mtk_mac *mac = netdev_priv(dev);
 	struct mtk_eth *eth = mac->hw;
+
+	/* mtk_stop() is also reached for a netdev that is not open: one whose
+	 * mtk_open() failed during a frame-engine reset or an XDP program swap
+	 * and which is then closed, or one that is not running when
+	 * mtk_remove() stops every netdev.  Undoing an open that did not
+	 * happen would drop a ring reference the netdev never took, and
+	 * disable a PCS that is already disabled.
+	 */
+	if (!mac->opened)
+		return 0;
+	mac->opened = false;
 
 	phylink_stop(mac->phylink);
 
